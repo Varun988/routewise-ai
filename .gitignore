@@ -1,0 +1,32 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+!.env.example
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.coverage
+
+# Local synthetic graph snapshots
+backend/data/*.sqlite
+
+# Frontend dependencies
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Local secrets
+*.pem
+*.key
+
+# IDE and OS
+.DS_Store
+.vscode/*.tsbuildinfo

@@ -1,0 +1,26 @@
+import {useState} from 'react';
+type Leg={mode:string;origin:string;destination:string;departure:string;arrival:string;fare_inr:number;availability:string};
+type Route={total_fare_inr:number;duration_minutes:number;transfers:number;legs:Leg[]};
+type Result={data_mode:string;routes:Route[];stats:{unique_inventory_calls:number}};
+export default function App(){
+ const [origin,setOrigin]=useState('SBC'); const [destination,setDestination]=useState('NZM');
+ const [day,setDay]=useState('2027-01-05'); const [rac,setRac]=useState(false);
+ const [result,setResult]=useState<Result|null>(null); const [error,setError]=useState(''); const [busy,setBusy]=useState(false);
+ async function search(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');setResult(null);
+  try{const response=await fetch('/api/v1/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin,destination,departure_date:day,allow_rac:rac})});
+   if(!response.ok)throw new Error('API request failed: '+response.status);
+   setResult(await response.json() as Result);
+  }catch(e){setError(e instanceof Error?e.message:'Unexpected error');}finally{setBusy(false);}}
+ return <main><h1>RouteWise AI</h1><p>India-first multimodal travel optimizer</p><aside>DEMO: All fares, schedules and availability are synthetic. Not bookable.</aside>
+ <form onSubmit={search}><label>Origin<input value={origin} onChange={e=>setOrigin(e.target.value.toUpperCase())} required/></label>
+ <label>Destination<input value={destination} onChange={e=>setDestination(e.target.value.toUpperCase())} required/></label>
+ <label>Travel date<input type="date" value={day} onChange={e=>setDay(e.target.value)} required/></label>
+ <label><input type="checkbox" checked={rac} onChange={e=>setRac(e.target.checked)}/> Allow RAC</label>
+ <button disabled={busy}>{busy?'Searching...':'Find routes'}</button></form>
+ {error&&<p role="alert">{error}</p>}
+ {result&&<section aria-live="polite"><h2>Results</h2><p>{result.routes.length} eligible itineraries, {result.stats.unique_inventory_calls} simulated lookups</p>
+ {result.routes.map((r,i)=><article key={i}><h3>Option {i+1}: ₹{r.total_fare_inr} · {(r.duration_minutes/60).toFixed(1)}h</h3><p>{r.transfers} transfers</p>
+ <ol>{r.legs.map((l,j)=><li key={j}><b>{l.mode.toUpperCase()}</b>: {l.origin} → {l.destination}<br/>{l.departure} → {l.arrival}<br/>₹{l.fare_inr} · {l.availability}</li>)}</ol></article>)}
+ </section>}
+ <footer>AI conversation, live providers and terminal transfers are future milestones.</footer></main>;
+}

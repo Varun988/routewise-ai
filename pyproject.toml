@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "routewise-ai"
+version = "0.2.0"
+description = "India-first availability-aware multimodal route optimizer"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+routewise = "routewise.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
