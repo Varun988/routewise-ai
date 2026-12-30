@@ -112,3 +112,53 @@ def search_rail(req:RailMvpRequest):
         raise HTTPException(status_code=503,detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422,detail=str(exc)) from exc
+
+
+# RouteWise v0.9.3: offline unified multimodal API.
+class MultimodalSearchRequest(BaseModel):
+    origin_city: str = Field(min_length=2, max_length=8)
+    destination_city: str = Field(min_length=2, max_length=8)
+    departure_date: date
+    allow_rac: bool = False
+    priority: str = 'CHEAPEST'
+    max_intercity_legs: int = Field(default=3, ge=1, le=3)
+    max_duration_hours: int = Field(default=72, ge=1, le=168)
+    max_results: int = Field(default=10, ge=1, le=50)
+
+@app.post('/api/v1/search-multimodal')
+def search_multimodal(req: MultimodalSearchRequest):
+    origin = req.origin_city.strip().upper()
+    destination = req.destination_city.strip().upper()
+    cities = {t.city for t in TERMINALS.values()}
+    if origin not in cities or destination not in cities or origin == destination:
+        raise HTTPException(status_code=422, detail='Unknown or identical city')
+    priority = req.priority.upper()
+    if priority not in ('CHEAPEST', 'FASTEST'):
+        raise HTTPException(status_code=422, detail='priority must be CHEAPEST or FASTEST')
+    candidates = terminal_search(req.departure_date, origin, destination,
+                                 req.allow_rac, req.max_intercity_legs,
+                                 req.max_duration_hours)
+    # Existing terminal-aware engine includes estimated local transfers as explicit legs.
+    key = ((lambda r: (r['total_fare_inr'], r['duration_minutes'], len(r['legs'])))
+           if priority == 'CHEAPEST' else
+           (lambda r: (r['duration_minutes'], r['total_fare_inr'], len(r['legs']))))
+    ordered = sorted(candidates, key=key)
+    routes = []
+    for candidate in ordered[:req.max_results]:
+        legs = []
+        for item in candidate['legs']:
+            leg = dict(item)
+            leg['data_mode'] = 'SYNTHETIC'
+            leg['live_verified'] = False
+            # Explicitly expose the transport mode and both exact terminals.
+            legs.append(leg)
+        routes.append({'total_fare_inr': candidate['total_fare_inr'],
+                       'duration_minutes': candidate['duration_minutes'],
+                       'transfers': max(0, candidate['intercity_legs'] - 1),
+                       'intercity_legs': candidate['intercity_legs'],
+                       'legs': legs, 'live_verified': False})
+    return {'data_mode': 'SYNTHETIC', 'live_verified': False,
+            'optimality_guaranteed': False, 'first_last_mile_included': False,
+            'priority': priority, 'candidate_count': len(ordered),
+            'returned_count': len(routes), 'routes': routes,
+            'note': 'Illustrative synthetic schedules, fares and availability. Not bookable or live-verified.'}
