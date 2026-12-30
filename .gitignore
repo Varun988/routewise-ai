@@ -30,3 +30,4 @@ frontend/.vite/
 # IDE and OS
 .DS_Store
 .vscode/*.tsbuildinfo
+frontend/src/App.v063.backup.tsx.txt

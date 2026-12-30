@@ -69,3 +69,46 @@ def search_graph(req:GraphSearchRequest):
         raise HTTPException(status_code=503,detail='Graph not initialized; run python -m routewise.sqlite_pipeline init') from exc
     except ValueError as exc:
         raise HTTPException(status_code=422,detail=str(exc)) from exc
+
+
+# RouteWise v0.6.3 mock validated search endpoint
+from routewise.validated_pipeline import run_validated
+
+@app.post('/api/v1/search-validated')
+def search_validated(req: GraphSearchRequest):
+    origin, destination = req.origin_city.upper(), req.destination_city.upper()
+    known = {t.city for t in TERMINALS.values()}
+    if origin == destination or origin not in known or destination not in known:
+        raise HTTPException(status_code=422, detail='Unknown or identical city')
+    try:
+        return run_validated(req.departure_date, origin, destination,
+                             req.max_expansions, req.max_results,
+                             req.max_intercity_legs, req.max_duration_hours,
+                             req.allow_rac)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail='Graph not initialized') from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+# RouteWise v0.9.0: separately gated railway search. Synthetic endpoints unchanged.
+from routewise.rail_mvp import run_rail_mvp, RailLiveDisabled
+class RailMvpRequest(BaseModel):
+    origin_station:str=Field(min_length=2,max_length=6)
+    destination_station:str=Field(min_length=2,max_length=6)
+    departure_date:date
+    travel_class:str='3A'
+    quota:str='GN'
+    allow_rac:bool=False
+    max_candidates:int=Field(default=2,ge=1,le=3)
+
+@app.post('/api/v1/search-rail')
+def search_rail(req:RailMvpRequest):
+    try:
+        return run_rail_mvp(origin=req.origin_station,destination=req.destination_station,
+                            travel_date=req.departure_date,travel_class=req.travel_class,
+                            quota=req.quota,allow_rac=req.allow_rac,max_candidates=req.max_candidates)
+    except RailLiveDisabled as exc:
+        raise HTTPException(status_code=503,detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422,detail=str(exc)) from exc

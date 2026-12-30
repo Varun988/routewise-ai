@@ -1,6 +1,7 @@
 """Read-only SQLite-backed bounded search. Synthetic snapshots only."""
 import os
 import sqlite3
+from contextlib import closing
 from datetime import date,datetime
 from pathlib import Path
 from .graph_store import build_snapshot
@@ -13,16 +14,17 @@ def database_path():return Path(os.getenv('ROUTEWISE_GRAPH_DB',str(DEFAULT_DB)))
 def initialize(path=None,day=date(2027,1,5)):
     path=Path(path or database_path());path.parent.mkdir(parents=True,exist_ok=True)
     counts=build_snapshot(str(path),day)
-    with sqlite3.connect(path) as db:
-        db.execute('CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)')
-        db.execute('INSERT OR REPLACE INTO metadata VALUES(?,?)',('snapshot_date',day.isoformat()))
-        db.commit()
+    with closing(sqlite3.connect(path)) as db:
+        with db:
+            db.execute('CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)')
+            db.execute('INSERT OR REPLACE INTO metadata VALUES(?,?)',('snapshot_date',day.isoformat()))
+            db.commit()
     return counts
 
 def load_graph(path=None):
     path=Path(path or database_path())
     if not path.is_file():raise FileNotFoundError(f'No graph snapshot: {path}')
-    with sqlite3.connect(f'file:{path}?mode=ro',uri=True) as db:
+    with closing(sqlite3.connect(f'file:{path}?mode=ro',uri=True)) as db:
         saved=db.execute("SELECT value FROM metadata WHERE key='snapshot_date'").fetchone()
         if not saved:raise ValueError('Snapshot date metadata missing')
         rows=db.execute('SELECT id,mode,origin,destination,departure,arrival,fare,status FROM services').fetchall()
