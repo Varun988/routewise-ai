@@ -1,0 +1,98 @@
+"""Process-local, offline-first provider execution guard.
+
+Executor must be injected. This is NOT a distributed rate limiter and does
+not provide network timeouts. Do not enable unrestricted public live use.
+"""
+from dataclasses import dataclass
+from collections import deque
+from time import monotonic
+from .provider_query_planner import ProviderQuery
+
+
+class GuardError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class GuardPolicy:
+    max_calls_per_window: int = 3
+    window_seconds: float = 60.0
+    cache_ttl_seconds: float = 120.0
+    failure_threshold: int = 3
+    cooldown_seconds: float = 60.0
+    max_calls_per_session: int = 20
+
+    def __post_init__(self):
+        for name in ('max_calls_per_window', 'failure_threshold', 'max_calls_per_session'):
+            if type(getattr(self, name)) is not int or getattr(self, name) < 1:
+                raise ValueError('Invalid ' + name)
+        for name in ('window_seconds', 'cache_ttl_seconds', 'cooldown_seconds'):
+            value = getattr(self, name)
+            if type(value) not in (float, int) or not 0 < value <= 86400:
+                raise ValueError('Invalid ' + name)
+
+
+@dataclass(frozen=True)
+class GuardResult:
+    value: object
+    from_cache: bool
+
+
+class ProviderGuard:
+    def __init__(self, policies, *, enabled=False, clock=monotonic):
+        if type(enabled) is not bool or not callable(clock):
+            raise ValueError('Invalid guard configuration')
+        if not isinstance(policies, dict) or not policies or any(
+            not isinstance(key, str) or not isinstance(value, GuardPolicy)
+            for key, value in policies.items()
+        ):
+            raise ValueError('Provider policies required')
+        self.policies = dict(policies)
+        self.enabled = enabled
+        self.clock = clock
+        self.calls = {name: deque() for name in policies}
+        self.total = {name: 0 for name in policies}
+        self.failures = {name: 0 for name in policies}
+        self.open_until = {name: 0.0 for name in policies}
+        self.cache = {}
+
+    def run(self, provider, query, executor):
+        if not self.enabled:
+            raise GuardError('Provider execution disabled')
+        if provider not in self.policies:
+            raise GuardError('Unknown provider')
+        if not isinstance(query, ProviderQuery) or not callable(executor):
+            raise GuardError('Invalid query or executor')
+        policy = self.policies[provider]
+        now = self.clock()
+        key = (provider, query.mode, query.origin, query.destination, query.journey_date)
+        # A circuit breaker must take precedence over stale or cached data.
+        if now < self.open_until[provider]:
+            raise GuardError('Circuit open')
+        cached = self.cache.get(key)
+        if cached is not None:
+            expiry, value = cached
+            if now < expiry:
+                return GuardResult(value, True)
+            del self.cache[key]
+        history = self.calls[provider]
+        while history and now - history[0] >= policy.window_seconds:
+            history.popleft()
+        if self.total[provider] >= policy.max_calls_per_session:
+            raise GuardError('Session budget exhausted')
+        if len(history) >= policy.max_calls_per_window:
+            raise GuardError('Rate limit reached')
+        # Reserve before invoking the injected executor; failures count too.
+        history.append(now)
+        self.total[provider] += 1
+        try:
+            value = executor(query)
+        except Exception:
+            self.failures[provider] += 1
+            if self.failures[provider] >= policy.failure_threshold:
+                self.open_until[provider] = now + policy.cooldown_seconds
+            raise
+        self.failures[provider] = 0
+        self.open_until[provider] = 0.0
+        self.cache[key] = (now + policy.cache_ttl_seconds, value)
+        return GuardResult(value, False)
