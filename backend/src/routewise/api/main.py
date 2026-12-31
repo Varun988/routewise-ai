@@ -162,3 +162,11 @@ def search_multimodal(req: MultimodalSearchRequest):
             'priority': priority, 'candidate_count': len(ordered),
             'returned_count': len(routes), 'routes': routes,
             'note': 'Illustrative synthetic schedules, fares and availability. Not bookable or live-verified.'}
+
+# Opt-in v0.12.1 route; existing endpoints unchanged.
+from routewise.api.v2 import router as routewise_v2_router
+app.include_router(routewise_v2_router)
+
+# Optional curated offline network; no live provider calls.
+from routewise.api.v2_config import configure_v2_from_env
+configure_v2_from_env(app)

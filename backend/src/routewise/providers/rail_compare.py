@@ -21,7 +21,7 @@ class RailComparison:
     live_verified:bool=False
 
 
-def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class='3A',quota='GN',max_candidates=3,allow_rac=False,require_cancellation=False,cancellation_snapshot=None,cancellation_now=None,fetch_cancellation=False,diagnostic_categories=False):
+def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class='3A',quota='GN',max_candidates=3,allow_rac=False,require_cancellation=False,cancellation_snapshot=None,cancellation_now=None,fetch_cancellation=False,diagnostic_categories=False,allow_indicative_fares=False):
     if not isinstance(search_id,str) or not search_id:
         raise ValueError('search_id required')
     if type(max_candidates) is not int or not 1<=max_candidates<=10:
@@ -30,7 +30,7 @@ def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class
         travel_date=date.fromisoformat(travel_date)
     if not isinstance(travel_date,date):
         raise ValueError('Invalid travel date')
-    if type(allow_rac) is not bool:
+    if type(allow_rac) is not bool or type(allow_indicative_fares) is not bool:
         raise ValueError('Invalid RAC policy')
     # Reuse existing rail client validation before any planner call.
     from .rail_http import station,token
@@ -74,8 +74,16 @@ def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class
             stage='AVAILABILITY'
             availability=normalize_availability(result.quotes[lookups[2]],train=number,origin=origin,destination=destination,travel_date=travel_date,travel_class=travel_class,quota=quota,allow_rac=allow_rac)
             stage='LEG_COMPOSITION'
-            leg=compose_rail_leg(schedule,fare,availability,allow_rac=allow_rac)
-        except (ScheduleDataError,TicketDataError,RailLegError,ValueError):
+            leg=compose_rail_leg(schedule,fare,availability,allow_rac=allow_rac,allow_cached_fare=allow_indicative_fares)
+        except RailLegError as exc:
+            # A provider-supplied cached fare is not a transport failure.
+            # Preserve the fail-closed exclusion and a safe, fixed reason.
+            if str(exc) == 'Fare freshness unverified':
+                rejected.append((number, 'fare freshness unverified'))
+            else:
+                rejected.append((number,'validation failed:'+stage if diagnostic_categories else 'validation failed'))
+            continue
+        except (ScheduleDataError,TicketDataError,ValueError):
             rejected.append((number,'validation failed:'+stage if diagnostic_categories else 'validation failed'));continue
         if require_cancellation or fetch_cancellation:
             from datetime import timedelta

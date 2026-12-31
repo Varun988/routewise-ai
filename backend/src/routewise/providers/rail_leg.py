@@ -28,10 +28,10 @@ class RailLeg:
     live_verified:bool=False
 
 
-def compose_rail_leg(schedule,fare,availability,*,allow_rac=False):
+def compose_rail_leg(schedule,fare,availability,*,allow_rac=False,allow_cached_fare=False):
     if not isinstance(schedule,RailSchedule) or not isinstance(fare,FareQuote) or not isinstance(availability,AvailabilityDecision):
         raise RailLegError('Missing normalized rail inputs')
-    if type(allow_rac) is not bool:
+    if type(allow_rac) is not bool or type(allow_cached_fare) is not bool:
         raise RailLegError('Invalid RAC policy')
     number=schedule.train_number
     if fare.train_number!=number or availability.train_number!=number:
@@ -42,7 +42,7 @@ def compose_rail_leg(schedule,fare,availability,*,allow_rac=False):
         raise RailLegError('Availability not eligible')
     if availability.category=='RAC' and not allow_rac:
         raise RailLegError('RAC not permitted')
-    if fare.cached:
+    if fare.cached and not allow_cached_fare:
         raise RailLegError('Fare freshness unverified')
     if type(fare.amount_inr) is not int or fare.amount_inr<=0:
         raise RailLegError('Invalid fare')

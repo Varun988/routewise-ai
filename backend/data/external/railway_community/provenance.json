@@ -1,0 +1,32 @@
+{
+  "retrieved_at_utc": "2026-12-31T10:35:30.857884+00:00",
+  "source_repository": "https://github.com/prasenjit-27/Indian-Railway-Data",
+  "status": "RESEARCH_ONLY_UNVERIFIED",
+  "files": {
+    "stations.json": {
+      "url": "https://raw.githubusercontent.com/prasenjit-27/Indian-Railway-Data/main/stations.json",
+      "bytes": 1910928,
+      "sha256": "885247a7bb3c3f7c3e75d80bc63717bc0b538203854fe981602683e85549efcd"
+    },
+    "trains.json": {
+      "url": "https://raw.githubusercontent.com/prasenjit-27/Indian-Railway-Data/main/trains.json",
+      "bytes": 96667263,
+      "sha256": "0b68c11a490f31f4d6fbde1ec7a8d05124f763794f8d670242f339d8cc3fc008"
+    },
+    "LICENSE": {
+      "url": "https://raw.githubusercontent.com/prasenjit-27/Indian-Railway-Data/main/LICENSE",
+      "bytes": 1089,
+      "sha256": "3473694bcef038389dac0d3c188e78b7893368e8dde5ba0022101642442faa07"
+    }
+  },
+  "sqlite_counts": {
+    "stations": 8990,
+    "trains": 5208,
+    "train_stops": 416637
+  },
+  "warnings": [
+    "Public repository is not proof of underlying data rights.",
+    "Train schedules and station identities require independent validation.",
+    "No fare, seat availability, or live inventory was imported."
+  ]
+}

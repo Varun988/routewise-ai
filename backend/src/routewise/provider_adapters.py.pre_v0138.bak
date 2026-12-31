@@ -1,0 +1,93 @@
+"""Validated provider adapters for the existing guarded multimodal coordinator.
+
+No direct network calls. Caller supplies read-only railway comparison or validated
+seat-quote lookup. Guarding, caching and session budgets remain the coordinator's job.
+An incomplete rail comparison fails closed because the v0.10.9 coordinator cannot
+represent per-adapter partial results. No nationwide completeness is claimed.
+"""
+from datetime import date, datetime
+from .providers.rail_compare import RailComparison
+from .providers.abhibus_quote import BusSeatQuote
+from .providers.preview_bridges import (
+    rail_comparison_to_previews, bus_seat_quote_to_preview,
+)
+
+
+class IncompleteRailInventory(RuntimeError):
+    pass
+
+
+class RailFareFreshnessUnverified(RuntimeError):
+    """Rail provider returned only rejected cached-fare candidates."""
+    pass
+
+
+class InvalidProviderInventory(ValueError):
+    pass
+
+
+def _query(origin, destination, journey_date):
+    if (not isinstance(origin, str) or not origin.strip() or
+        not isinstance(destination, str) or not destination.strip() or
+        origin.strip().casefold() == destination.strip().casefold() or
+        not isinstance(journey_date, date) or isinstance(journey_date, datetime)):
+        raise InvalidProviderInventory('Invalid provider query')
+
+
+def make_rail_search(compare, *, allow_rac=False):
+    """Wrap injected compare(origin=...,destination=...,journey_date=...).
+
+    The compare callable must already use the existing request planner, rail
+    provider controls, and station-code mapping. This adapter does not infer
+    codes from city names or enable live access.
+    """
+    if not callable(compare) or type(allow_rac) is not bool:
+        raise ValueError('Callable compare and boolean allow_rac required')
+
+    def search(*, origin, destination, journey_date):
+        _query(origin, destination, journey_date)
+        comparison = compare(origin=origin, destination=destination,
+                             journey_date=journey_date)
+        if not isinstance(comparison, RailComparison):
+            raise InvalidProviderInventory('RailComparison required')
+        batch = rail_comparison_to_previews(comparison)
+        if batch.incomplete:
+            # Only this fully executed, single-cause case is distinguished.
+            # Never release partial inventory or silently accept cached fares.
+            if (not comparison.incomplete and not comparison.journeys
+                    and comparison.rejected
+                    and all(reason == 'fare freshness unverified'
+                            for _, reason in comparison.rejected)):
+                raise RailFareFreshnessUnverified('Rail fare freshness unverified')
+            raise IncompleteRailInventory('Rail comparison incomplete; results withheld')
+        previews = tuple(batch.previews)
+        if not allow_rac:
+            previews = tuple(p for p in previews if p.availability_status != 'RAC')
+        return previews
+    return search
+
+
+def make_bus_search(lookup):
+    """Wrap a validated seat-specific quote lookup; NOT general bus search.
+
+    lookup must return an iterable of BusSeatQuote for the exact city pair/date.
+    It must be explicitly injected; unstructured AbhiBus MCP text is rejected.
+    """
+    if not callable(lookup):
+        raise ValueError('Callable bus lookup required')
+
+    def search(*, origin, destination, journey_date):
+        _query(origin, destination, journey_date)
+        records = lookup(origin=origin, destination=destination,
+                         journey_date=journey_date)
+        if records is None:
+            raise InvalidProviderInventory('Missing bus lookup result')
+        quotes = tuple(records)
+        if any(not isinstance(q, BusSeatQuote) for q in quotes):
+            raise InvalidProviderInventory('Validated BusSeatQuote required')
+        if any(q.travel_date != journey_date for q in quotes):
+            raise InvalidProviderInventory('Bus quote date mismatch')
+        return tuple(bus_seat_quote_to_preview(q, origin_city=origin,
+                                              destination_city=destination)
+                     for q in quotes)
+    return search

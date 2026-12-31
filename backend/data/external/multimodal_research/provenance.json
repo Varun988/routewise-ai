@@ -1,0 +1,76 @@
+{
+  "retrieved_at_utc": "2026-12-31T10:41:13.663914+00:00",
+  "status": "RESEARCH_ONLY_NOT_LIVE",
+  "catalog": {
+    "url": "https://raw.githubusercontent.com/reclaimchennai/India_GTFS/main/feeds.json",
+    "bytes": 196414,
+    "sha256": "06121fe563a9884deaaeddda70b075d12b69db93756bc8eac3fa913523b5ef39"
+  },
+  "sources": {
+    "airports": {
+      "url": "https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/airports.csv",
+      "bytes": 12798851,
+      "sha256": "3d01d6ac5102e2e3691b9dcb11df1a021ba45022831c9db815965280ba171043",
+      "count": 661,
+      "status": "LOCATION_REFERENCE_ONLY"
+    },
+    "ksrtc": {
+      "url": "https://raw.githubusercontent.com/reclaimchennai/India_GTFS/main/karnataka/ksrtc/bus.zip",
+      "bytes": 5527845,
+      "sha256": "3e92516440752e51e50e2e2ae409893b6645ad3aeee4af3b8221b7704b6d6e87",
+      "counts": {
+        "stops": 522,
+        "routes": 748,
+        "trips": 1850,
+        "stop_times": 9462
+      },
+      "source": {
+        "detail": "Unofficial: KSRTC, NWKRTC and KKRTC publish no open GTFS. Trips are the reserved services the public booking site (www.ksrtc.in, an open JSON API at ksrtcapi.iamgds.com; no auth) lists for Wed 25 Nov 2026: every ordered pair of the 60 busiest places in its city graph, then a cover pass over pairs no trip served yet (searchRoutesV4), and for each trip its summary of every boarding and alighting point with its time (APIMSTripsSummaryPkpDrp), which is the trip's run of towns and its timetable. One agency per corporation, from the trip's depot (NWKRTC: Dharwad, Belagavi, Uttara Kannada, Gadag, Haveri, Bagalkot; KKRTC: Kalaburagi, Bidar, Raichur, Koppal, Ballari, Vijayanagara, Yadgir, Vijayapura; KSRTC: the rest). Towns placed by a gazetteer, Nominatim and OpenStreetMap place names, chosen by their trip neighbours; joined by OSRM's road. Daily calendar. Schedule only: there is no open live tracking. Only reserved services are on the booking site, not unreserved ordinary services. Read Nov 2026.",
+        "licence": null,
+        "name": "KSRTC public booking site timetables (www.ksrtc.in), built into GTFS by reclaim.city (ksrtc_ka_bus)",
+        "url": "https://www.ksrtc.in/"
+      },
+      "service_start": "20261121",
+      "service_end": "20270520",
+      "status": "STATIC_UNVERIFIED"
+    },
+    "apsrtc": {
+      "url": "https://raw.githubusercontent.com/reclaimchennai/India_GTFS/main/andhra-pradesh/apsrtc.zip",
+      "bytes": 23098284,
+      "sha256": "50ebf5ad5f24401bd94cef48f0a9072d827f84d2be24a1963125f330ab819649",
+      "counts": {
+        "stops": 11972,
+        "routes": 5404,
+        "trips": 68077,
+        "stop_times": 727030
+      },
+      "source": {
+        "name": "reclaimchennai/apsrtc",
+        "url": "https://github.com/reclaimchennai/apsrtc",
+        "licence": null
+      },
+      "service_start": "20261101",
+      "service_end": "20271031",
+      "status": "STATIC_UNVERIFIED"
+    },
+    "tgsrtc": {
+      "url": "https://raw.githubusercontent.com/reclaimchennai/India_GTFS/main/telangana/tgsrtc.zip",
+      "bytes": 25841270,
+      "sha256": "11b1164914ad1d6480df7911d68a04f05e9e16788ab048547feb38343edc0c9c",
+      "counts": {
+        "stops": 14811,
+        "routes": 7881,
+        "trips": 56977,
+        "stop_times": 1373631
+      },
+      "source": {
+        "name": "reclaimchennai/tgsrtc",
+        "url": "https://github.com/reclaimchennai/tgsrtc",
+        "licence": null
+      },
+      "service_start": "20260901",
+      "service_end": "20310901",
+      "status": "STATIC_UNVERIFIED"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+"""Opt-in validated AbhiBus adapter binding for existing RouteWise v2.
+
+Does not create an MCP client, enable ProviderGuard, or change application defaults.
+"""
+from dataclasses import replace
+from .api.v2 import V2Config
+from .bus_identity_bridge import BusPointResolver, make_identity_aware_bus_search
+
+
+def with_validated_bus_search(config, search, point_mappings):
+    """Bind an existing validated bus search to v2 using curated point mappings.
+
+    `search` must already return OptionPreview from the existing validated quote
+    bridge, with City::Point endpoints. Guard remains exactly as configured.
+    """
+    if not isinstance(config, V2Config):
+        raise ValueError('V2Config required')
+    if config.bus_search is not None:
+        raise ValueError('Refusing to replace existing bus adapter')
+    resolver = BusPointResolver(config.registry, point_mappings)
+    return replace(config, bus_search=make_identity_aware_bus_search(search, resolver))
