@@ -20,14 +20,38 @@ async def chat(payload:Chat, request:Request):
         return {'session_id':key,'status':'NEEDS_INPUT','missing':missing,'intent':fields,'searched':False}
     if not payload.execute_search:
         return {'session_id':key,'status':'READY','intent':fields,'searched':False}
-    # Research orchestrator delegates to the existing V2 endpoint and safeguards.
+    # Both paths delegate exclusively to the existing guarded V2 API.
+    import os
     import httpx
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=request.app),base_url='http://routewise.local',timeout=120) as client:
-        response=await client.post('/api/v1/search-v2',json=fields)
-    if response.status_code!=200:
-        return {'session_id':key,'status':'SEARCH_FAILED','http_status':response.status_code,'detail':response.text[:500]}
-    result=response.json()
-    return {'session_id':key,'status':'RESULTS','intent':fields,'explanation':explain(result),'result':result,'searched':True}
+    async def guarded_v2(intent):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=request.app),
+                                     base_url='http://routewise.local', timeout=120) as client:
+            response = await client.post('/api/v1/search-v2', json=intent)
+        if response.status_code != 200:
+            return {'_routewise_search_error': True,
+                    'http_status': response.status_code,
+                    'detail': response.text[:500]}
+        return response.json()
+
+    if os.getenv('ROUTEWISE_AGENT_RESEARCH_GRAPH_ENABLED') == '1':
+        from routewise.agent_research_graph import run_research
+        state = await run_research(fields, guarded_v2)
+        if state['status'] != 'RESULTS':
+            return {'session_id': key, 'status': 'SEARCH_FAILED',
+                    'http_status': state.get('http_status', 502),
+                    'detail': state.get('error', 'V2 search failed'),
+                    'searched': state.get('searched', False)}
+        return {'session_id': key, 'status': 'RESULTS', 'intent': fields,
+                'explanation': state['explanation'], 'result': state['result'],
+                'searched': True}
+
+    # Backward-compatible behavior when the research graph flag is disabled.
+    result = await guarded_v2(fields)
+    if isinstance(result, dict) and result.get('_routewise_search_error'):
+        return {'session_id': key, 'status': 'SEARCH_FAILED',
+                'http_status': result['http_status'], 'detail': result['detail']}
+    return {'session_id': key, 'status': 'RESULTS', 'intent': fields,
+            'explanation': explain(result), 'result': result, 'searched': True}
 
 
 def resolve_chat_intent(message, previous):
