@@ -13,7 +13,7 @@ class Chat(BaseModel):
 async def chat(payload:Chat, request:Request):
     if payload.session_id and payload.session_id not in sessions.data:
         raise HTTPException(404,'Unknown session')
-    try: fields,missing=interpret(payload.message,sessions.read(payload.session_id))
+    try: fields,missing=resolve_chat_intent(payload.message,sessions.read(payload.session_id))
     except (ValueError,TypeError) as exc: raise HTTPException(422,str(exc)) from exc
     key=sessions.save(payload.session_id,fields)
     if missing:
@@ -28,3 +28,28 @@ async def chat(payload:Chat, request:Request):
         return {'session_id':key,'status':'SEARCH_FAILED','http_status':response.status_code,'detail':response.text[:500]}
     result=response.json()
     return {'session_id':key,'status':'RESULTS','intent':fields,'explanation':explain(result),'result':result,'searched':True}
+
+
+def resolve_chat_intent(message, previous):
+    """Opt-in LangGraph intent stage with deterministic fail-closed fallback.
+
+    No graph research callback is provided and execute_search is always False.
+    """
+    import os
+    if os.getenv('ROUTEWISE_LANGGRAPH_ENABLED') != '1':
+        return interpret(message, previous)
+    state = {'message': message, 'previous_intent': previous or {}, 'execute_search': False}
+    try:
+        from routewise.langgraph_workflow import build_graph
+        resolver = None
+        if os.getenv('ROUTEWISE_GROQ_ENABLED') == '1':
+            from routewise.groq_intent import GroqIntentResolver
+            resolver = GroqIntentResolver()
+        result = build_graph(intent_resolver=resolver).invoke(state)
+        fields, missing = result['intent'], result['missing']
+        # Validate the final graph output via the existing deterministic parser.
+        return interpret(message, fields)
+    except Exception:
+        # Model, schema, or graph failure falls back. Invalid user input
+        # still raises from interpret() and becomes HTTP 422.
+        return interpret(message, previous)
