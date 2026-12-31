@@ -176,3 +176,6 @@ configure_system_a(app)
 # Explicitly gated provider initialization. No calls at import.
 from routewise.api.live_startup import configure_live_v2
 configure_live_v2(app)
+
+from routewise.api.conversation_agents import router as conversation_agent_router
+app.include_router(conversation_agent_router)
