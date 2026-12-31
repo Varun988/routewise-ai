@@ -31,3 +31,4 @@ frontend/.vite/
 .DS_Store
 .vscode/*.tsbuildinfo
 frontend/src/App.v063.backup.tsx.txt
+*.bak

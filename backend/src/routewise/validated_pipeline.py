@@ -10,7 +10,6 @@ from .providers.mock_multimodal import MockTransportProvider
 from .providers.cost_control import CreditLedger
 from .providers.request_planner import RequestPlanner
 from .providers.planned_client import PlannedClient
-from .providers.persistent_budget import PersistentCreditLedger
 from .providers.multimodal_validator import validate_routes
 
 
@@ -56,18 +55,11 @@ def run_validated(day: date, origin='BLR', destination='DEL',
     providers = {'train': MockRailProvider(records['train']),
                  'bus': MockTransportProvider('bus',records['bus']),
                  'flight': MockTransportProvider('flight',records['flight'])}
-    ledger_path = os.getenv('ROUTEWISE_PROVIDER_LEDGER_DB')
-    if ledger_path:
-        ledger = PersistentCreditLedger(ledger_path,max_calls_per_search=3*provider_budget,
-            max_credits_per_search=3*provider_budget,
-            max_calls_daily=int(os.getenv('ROUTEWISE_PROVIDER_DAILY_CALLS','300')),
-            max_credits_daily=int(os.getenv('ROUTEWISE_PROVIDER_DAILY_CREDITS','300')),
-            max_calls_monthly=int(os.getenv('ROUTEWISE_PROVIDER_MONTHLY_CALLS','3000')),
-            max_credits_monthly=int(os.getenv('ROUTEWISE_PROVIDER_MONTHLY_CREDITS','3000')))
-    else:
-        ledger = CreditLedger(max_calls_per_search=3*provider_budget,
-            max_credits_per_search=3*provider_budget,
-            max_calls_total=3*provider_budget,max_credits_total=3*provider_budget)
+    # Synthetic/mock inventory must never reserve live provider credits.
+    # Always use an in-memory ledger, even if a live ledger env var exists.
+    ledger = CreditLedger(max_calls_per_search=3*provider_budget,
+        max_credits_per_search=3*provider_budget,
+        max_calls_total=3*provider_budget,max_credits_total=3*provider_budget)
     planner=RequestPlanner(providers,ledger,ttl_seconds=60)
     search_id=uuid4().hex
     clients={mode:PlannedClient(mode,planner,search_id,max_calls=provider_budget) for mode in providers}

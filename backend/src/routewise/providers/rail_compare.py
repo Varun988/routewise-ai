@@ -19,6 +19,7 @@ class RailComparison:
     incomplete:bool
     executed:int
     live_verified:bool=False
+    observations:tuple=()
 
 
 def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class='3A',quota='GN',max_candidates=3,allow_rac=False,require_cancellation=False,cancellation_snapshot=None,cancellation_now=None,fetch_cancellation=False,diagnostic_categories=False,allow_indicative_fares=False):
@@ -54,7 +55,7 @@ def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class
             and number not in numbers):
             numbers.append(number)
         if len(numbers)>=max_candidates:break
-    journeys=[];rejected=[];incomplete=batch.incomplete
+    journeys=[];rejected=[];observations=[];incomplete=batch.incomplete
     for number in numbers:
         ops=(
             RailOperation('schedule',(number,)),
@@ -73,6 +74,7 @@ def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class
             fare=normalize_fare(result.quotes[lookups[1]],train=number,origin=origin,destination=destination,travel_class=travel_class,quota=quota)
             stage='AVAILABILITY'
             availability=normalize_availability(result.quotes[lookups[2]],train=number,origin=origin,destination=destination,travel_date=travel_date,travel_class=travel_class,quota=quota,allow_rac=allow_rac)
+            observations.append((number,availability.status,availability.category,availability.eligible,availability.cached,fare.amount_inr,fare.cached))
             stage='LEG_COMPOSITION'
             leg=compose_rail_leg(schedule,fare,availability,allow_rac=allow_rac,allow_cached_fare=allow_indicative_fares)
         except RailLegError as exc:
@@ -105,4 +107,4 @@ def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class
                 continue
         journeys.append(leg)
     journeys.sort(key=lambda leg:(leg.fare_inr,leg.arrive-leg.depart,leg.train_number))
-    return RailComparison(tuple(journeys),tuple(rejected),incomplete,executed)
+    return RailComparison(tuple(journeys),tuple(rejected),incomplete,executed,observations=tuple(observations))

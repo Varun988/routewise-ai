@@ -1,0 +1,29 @@
+{
+  "version": "rail-ndls-adi-reviewed-candidate-v1",
+  "stops": [
+    {
+      "stop_id": "rail:NDLS",
+      "city": "Delhi",
+      "mode": "TRAIN",
+      "provider_code": "NDLS",
+      "label": "New Delhi"
+    },
+    {
+      "stop_id": "rail:ADI",
+      "city": "Ahmedabad",
+      "mode": "TRAIN",
+      "provider_code": "ADI",
+      "label": "Ahmedabad Junction"
+    }
+  ],
+  "edges": [
+    {
+      "origin": "Delhi",
+      "destination": "Ahmedabad",
+      "mode": "TRAIN",
+      "estimated_fare_paise": 55100,
+      "estimated_duration_minutes": 865
+    }
+  ],
+  "transfers": []
+}

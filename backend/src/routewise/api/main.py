@@ -170,3 +170,9 @@ app.include_router(routewise_v2_router)
 # Optional curated offline network; no live provider calls.
 from routewise.api.v2_config import configure_v2_from_env
 configure_v2_from_env(app)
+from routewise.api.system_a_integration import configure_system_a
+configure_system_a(app)
+
+# Explicitly gated provider initialization. No calls at import.
+from routewise.api.live_startup import configure_live_v2
+configure_live_v2(app)

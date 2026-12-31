@@ -1,3 +1,5 @@
+from routewise.e2e_guard_audit import summarize_plan
+from routewise.city_level_recommendations import build_city_candidates
 """Opt-in v2 HTTP adapter for existing RouteWise search; no new routing logic.
 
 The host app must configure app.state.routewise_v2 with V2Config. No live
@@ -103,8 +105,9 @@ def search_v2(body: V2Request, request: Request):
                               allow_unknown_availability=body.allow_unknown_availability,
                               arrive_by=body.arrive_by)
     try:
-        topology, candidates, result = search_with_topology_source(
-            config.edges, origin=body.origin, destination=body.destination,
+        from routewise.api.system_a_integration import search_with_system_a
+        topology, candidates, result = search_with_system_a(
+            config.edges, system_a_db=getattr(request.app.state, "routewise_system_a_db", None), origin=body.origin, destination=body.destination,
             journey_date=body.departure_date, registry=config.registry,
             guard=config.guard, preferences=prefs,
             source=None, enable_source=False,
@@ -130,6 +133,15 @@ def search_v2(body: V2Request, request: Request):
             'execution_truncated': result.execution.truncated,
             'optimality_guaranteed': False,
         },
+        'provider_coverage': {
+            'planned_modes': sorted({q.mode for q in result.plan.queries}),
+            'successful_modes': sorted({o.query.mode for o in result.execution.outcomes if o.status == 'OK'}),
+            'outcome_counts': {status: sum(o.status == status for o in result.execution.outcomes) for status in sorted({o.status for o in result.execution.outcomes})},
+            'query_plan_safety': summarize_plan(result.plan),
+            'inventory_modes': sorted({p.mode.value for p in result.execution.inventory}),
+            'planned_without_inventory': sorted({q.mode for q in result.plan.queries} - {p.mode.value for p in result.execution.inventory}),
+        },
+        'city_level_candidates': build_city_candidates(result.execution.inventory, config.registry, body.origin, body.destination, max_legs=body.max_transfers+1, max_results=body.max_results),
         'returned_count': len(result.routes),
         'routes': [_route_json(r) for r in result.routes],
         'city_connection_candidates': list(result.city_connection_candidates),
@@ -138,3 +150,18 @@ def search_v2(body: V2Request, request: Request):
         'intercity_comparison_count': len(result.intercity_comparisons),
         'intercity_highlights': highlight_options(result.routes, result.city_connection_candidates),
     }
+
+# RouteWise v0.16.1: bounded nationwide research evidence, never live inventory
+from os import getenv as _routewise_getenv
+from routewise.nationwide_research_evidence import discover as _routewise_discover
+class NationwideEvidenceRequest(BaseModel):
+    origin_node: str = Field(min_length=1,max_length=120)
+    destination_node: str = Field(min_length=1,max_length=120)
+    max_hops: int = Field(default=3,ge=1,le=4)
+    max_results: int = Field(default=5,ge=1,le=10)
+@router.post('/api/v1/research/nationwide')
+def research_nationwide(body: NationwideEvidenceRequest):
+    path=_routewise_getenv('ROUTEWISE_RESEARCH_GRAPH_DB')
+    if not path:raise HTTPException(503,'Research graph not configured')
+    try:return _routewise_discover(path,body.origin_node,body.destination_node,body.max_hops,body.max_results)
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc

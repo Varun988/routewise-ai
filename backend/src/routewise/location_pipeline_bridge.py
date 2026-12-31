@@ -17,7 +17,11 @@ class ResolvedQueryPlan:
 
 
 def resolve_query_plan(plan, registry):
-    """Fail before any provider call if an endpoint is unknown or ambiguous."""
+    """Fail before provider calls; opt-in bounded reviewed terminal expansion."""
+    import os
+    if os.getenv('ROUTEWISE_MULTI_TERMINAL_ENABLED') == '1':
+        from .multi_terminal_resolution import expand_reviewed_terminal_queries
+        return expand_reviewed_terminal_queries(plan, registry)
     if not isinstance(plan, QueryPlan) or not isinstance(registry, LocationRegistry):
         raise LocationResolutionError('QueryPlan and LocationRegistry required')
     resolved, originals, seen = [], [], set()

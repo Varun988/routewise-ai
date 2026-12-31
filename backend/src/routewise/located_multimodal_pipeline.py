@@ -139,6 +139,8 @@ def search_located_network(edges, *, registry, origin, destination, journey_date
         ordered.sort(key=lambda r:(r.total_fare_paise,r.duration_minutes,len(r.legs)))
     else:
         ordered.sort(key=lambda r:(r.duration_minutes,r.total_fare_paise,len(r.legs)))
+    if not ordered:
+        warnings.append('NO_FEASIBLE_ROUTES')
     # The route cost includes only service and explicitly configured transfers.
     # City access/egress is NOT represented, so do not claim door-to-door cheapest.
     warnings.append('CITY_ACCESS_EGRESS_NOT_PRICED')
