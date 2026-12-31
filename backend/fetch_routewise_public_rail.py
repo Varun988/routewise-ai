@@ -10,6 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
+import os
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 
@@ -48,65 +49,8 @@ def download(name, maximum, dest):
 
 
 def stage_sqlite(directory):
-    """Build an independent research database, not RouteWise's production graph."""
-    target = directory / 'rail_research.sqlite'
-    if target.exists():
-        raise RuntimeError('Refusing to overwrite staging SQLite')
-    stations = json.loads((directory / 'stations.json').read_text(encoding='utf-8'))
-    trains = json.loads((directory / 'trains.json').read_text(encoding='utf-8'))
-    if not isinstance(stations, list) or not isinstance(trains, list):
-        raise ValueError('Unexpected JSON schema')
-    db = sqlite3.connect(target)
-    try:
-        db.executescript("""
-            CREATE TABLE stations(code TEXT PRIMARY KEY, name TEXT, state TEXT,
-                                  latitude REAL, longitude REAL);
-            CREATE TABLE trains(number TEXT PRIMARY KEY, name TEXT, running_days TEXT);
-            CREATE TABLE train_stops(train_number TEXT NOT NULL, sequence INTEGER NOT NULL,
-                                     station_code TEXT NOT NULL, arrival TEXT, departure TEXT,
-                                     journey_day INTEGER,
-                                     PRIMARY KEY(train_number, sequence));
-            CREATE INDEX ix_stops_station ON train_stops(station_code);
-        """)
-        for row in stations:
-            if not isinstance(row, dict):
-                continue
-            code = row.get('code')
-            if not isinstance(code, str) or not code.strip():
-                continue
-            coordinates = row.get('coordinates') or {}
-            db.execute('INSERT OR IGNORE INTO stations VALUES (?,?,?,?,?)',
-                       (code.strip().upper(), row.get('name'), row.get('state'),
-                        coordinates.get('latitude'), coordinates.get('longitude')))
-        for row in trains:
-            if not isinstance(row, dict):
-                continue
-            number = str(row.get('trainNumber') or '').strip()
-            if not number:
-                continue
-            db.execute('INSERT OR IGNORE INTO trains VALUES (?,?,?)',
-                       (number, row.get('trainName'), json.dumps(row.get('runningDays'))))
-            for stop in row.get('completeOrderedRoute') or []:
-                if not isinstance(stop, dict):
-                    continue
-                seq, code = stop.get('sequence'), stop.get('stationCode')
-                if type(seq) is not int or not isinstance(code, str) or not code.strip():
-                    continue
-                db.execute('INSERT OR IGNORE INTO train_stops VALUES (?,?,?,?,?,?)',
-                           (number, seq, code.strip().upper(), stop.get('arrivalTime'),
-                            stop.get('departureTime'), stop.get('journeyDay')))
-        db.commit()
-        return {name: db.execute(f'SELECT COUNT(*) FROM {name}').fetchone()[0]
-                for name in ('stations', 'trains', 'train_stops')}
-    except Exception:
-        db.close()
-        target.unlink(missing_ok=True)
-        raise
-    finally:
-        try:
-            db.close()
-        except Exception:
-            pass
+    from routewise_rail_streaming import stage_sqlite_streaming
+    return stage_sqlite_streaming(directory)
 
 
 def main():

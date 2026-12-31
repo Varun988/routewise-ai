@@ -1,0 +1,113 @@
+{
+  "version": "v2-kiwi-user-quote-candidate-v1-reviewed-bus-candidate",
+  "stops": [
+    {
+      "stop_id": "rail:NDLS",
+      "city": "Delhi",
+      "mode": "TRAIN",
+      "provider_code": "NDLS",
+      "label": "New Delhi"
+    },
+    {
+      "stop_id": "rail:ADI",
+      "city": "Ahmedabad",
+      "mode": "TRAIN",
+      "provider_code": "ADI",
+      "label": "Ahmedabad Junction"
+    },
+    {
+      "stop_id": "rail:SBC",
+      "city": "Bengaluru",
+      "mode": "TRAIN",
+      "provider_code": "SBC",
+      "label": "Bengaluru City Junction"
+    },
+    {
+      "stop_id": "rail:SC",
+      "city": "Hyderabad",
+      "mode": "TRAIN",
+      "provider_code": "SC",
+      "label": "Secunderabad Junction"
+    },
+    {
+      "stop_id": "rail:LTT",
+      "city": "Mumbai",
+      "mode": "TRAIN",
+      "provider_code": "LTT",
+      "label": "Lokmanya Tilak Terminus"
+    },
+    {
+      "stop_id": "air:BLR",
+      "city": "Bengaluru",
+      "mode": "FLIGHT",
+      "provider_code": "BLR",
+      "label": "Bengaluru Airport"
+    },
+    {
+      "stop_id": "air:HYD",
+      "city": "Hyderabad",
+      "mode": "FLIGHT",
+      "provider_code": "HYD",
+      "label": "Hyderabad Airport"
+    },
+    {
+      "stop_id": "air:BOM",
+      "city": "Mumbai",
+      "mode": "FLIGHT",
+      "provider_code": "BOM",
+      "label": "Mumbai Airport"
+    },
+    {
+      "stop_id": "air:AMD",
+      "city": "Ahmedabad",
+      "mode": "FLIGHT",
+      "provider_code": "AMD",
+      "label": "Ahmedabad Airport"
+    },
+    {
+      "stop_id": "air:DEL",
+      "city": "Delhi",
+      "mode": "FLIGHT",
+      "provider_code": "DEL",
+      "label": "Delhi Airport"
+    },
+    {
+      "stop_id": "bus:BLR:MADIWALA",
+      "city": "Bengaluru",
+      "mode": "BUS",
+      "provider_code": "ABHIBUS_BLR_MADIWALA",
+      "label": "Madiwala - Madiwala Bus Stop, Next to Madiwala Masjid"
+    },
+    {
+      "stop_id": "bus:HYD:KPHB",
+      "city": "Hyderabad",
+      "mode": "BUS",
+      "provider_code": "ABHIBUS_HYD_KPHB",
+      "label": "KPHB - KPHB Bus Stop, Pillar No. 745, Towards Ameerpet Road"
+    }
+  ],
+  "edges": [
+    {
+      "origin": "Delhi",
+      "destination": "Ahmedabad",
+      "mode": "TRAIN",
+      "estimated_fare_paise": 55100,
+      "estimated_duration_minutes": 865
+    },
+    {
+      "origin": "Bengaluru",
+      "destination": "Delhi",
+      "mode": "FLIGHT",
+      "estimated_fare_paise": 1010100,
+      "estimated_duration_minutes": 175
+    },
+    {
+      "origin": "Bengaluru",
+      "destination": "Hyderabad",
+      "mode": "BUS",
+      "estimated_fare_paise": 61800,
+      "estimated_duration_minutes": 715
+    }
+  ],
+  "transfers": []
+}

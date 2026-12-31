@@ -1,0 +1,25 @@
+{
+  "selections": [
+    {
+      "origin": "Bengaluru",
+      "destination": "Hyderabad",
+      "date": "2027-01-05",
+      "bus_ref": "7/Bengaluru/3/Hyderabad/2027-01-05/5192723293",
+      "seat": "5G",
+      "boarding": "Madiwala - Madiwala Bus Stop, Next to Madiwala Masjid",
+      "dropping": "KPHB - KPHB Bus Stop, Pillar No. 745, Towards Ameerpet Road"
+    }
+  ],
+  "point_mappings": [
+    {
+      "city": "Bengaluru",
+      "point": "Madiwala - Madiwala Bus Stop, Next to Madiwala Masjid",
+      "stop_id": "bus:BLR:MADIWALA"
+    },
+    {
+      "city": "Hyderabad",
+      "point": "KPHB - KPHB Bus Stop, Pillar No. 745, Towards Ameerpet Road",
+      "stop_id": "bus:HYD:KPHB"
+    }
+  ]
+}

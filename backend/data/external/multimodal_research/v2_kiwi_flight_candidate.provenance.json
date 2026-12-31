@@ -1,0 +1,20 @@
+{
+  "quote": {
+    "provider": "KIWI_MCP",
+    "flight_number": "AI2758",
+    "travel_date": "2027-01-05",
+    "departure": "2027-01-05T00:15:00+05:30",
+    "arrival": "2027-01-05T03:10:00+05:30",
+    "fare_paise": 1010100,
+    "availability_status": "UNCONFIRMED",
+    "verified": false,
+    "booking_guaranteed": false,
+    "source": "user-shared terminal output of guarded Kiwi search",
+    "observed_at": null,
+    "observation_timestamp_missing": true
+  },
+  "recorded_at": "2026-12-31T18:02:19.335735+00:00",
+  "usage": "Discovery hint only; provider must be re-queried for actual search",
+  "live_verified": false,
+  "valid_for_other_dates": false
+}

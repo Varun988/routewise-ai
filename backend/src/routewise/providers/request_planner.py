@@ -65,7 +65,11 @@ class RequestPlanner:
                 # Failed calls consume budget; no failure caching.
                 self._cache[item]=(quote,now)
                 quotes[item]=quote
-        return BatchResult(quotes,errors,len(items),len(unique),executed,hits,bool(errors))
+        result=BatchResult(quotes,errors,len(items),len(unique),executed,hits,bool(errors))
+        if errors:
+            from ..rail_lookup_trace import capture
+            capture(errors)
+        return result
 
 
 def plan_unique_routes(routes, query_mapping, *, credits_by_mode=None):

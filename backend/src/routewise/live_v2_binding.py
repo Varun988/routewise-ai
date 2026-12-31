@@ -8,7 +8,8 @@ from routewise.bus_v2_binding import with_validated_bus_search
 def with_live_provider_adapters(config, *, flight_search=None, bus_search=None,
                                 rail_search=None, bus_point_mappings=None,
                                 enable_kiwi=False, max_calls_per_window=3,
-                                max_calls_per_session=6):
+                                max_calls_per_session=6, persistent_ledger=None,
+                                persistent_providers=None):
     """Return a NEW config with guarded read-only adapters.
 
     Injected adapters must already produce normalized OptionPreview objects.
@@ -27,7 +28,10 @@ def with_live_provider_adapters(config, *, flight_search=None, bus_search=None,
         raise ValueError('Refusing to replace existing provider adapters')
     policy = GuardPolicy(max_calls_per_window=max_calls_per_window,
                          max_calls_per_session=max_calls_per_session)
-    guard = ProviderGuard({name: policy for name in ('kiwi', 'bus', 'rail')}, enabled=True)
+    guard = ProviderGuard({name: policy for name in ('kiwi', 'bus', 'rail')}, enabled=True,
+                          persistent_ledger=persistent_ledger,
+                          search_id='v2-startup-fallback' if persistent_ledger is not None else None,
+                          persistent_providers=persistent_providers)
     bound = replace(config, guard=guard, flight_search=flight_search,
                     rail_search=rail_search, allow_live_flights=enable_kiwi,
                     max_queries=6, max_executions=6)

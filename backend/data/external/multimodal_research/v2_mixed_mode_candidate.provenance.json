@@ -1,0 +1,19 @@
+{
+  "flight_hint": {
+    "provider": "KIWI_MCP",
+    "flight": "AI2550",
+    "travel_date": "2027-01-06",
+    "departure": "2027-01-06T22:30:00+05:30",
+    "arrival": "2027-01-07T00:45:00+05:30",
+    "fare_paise": 968100,
+    "availability": "UNCONFIRMED",
+    "verified": false,
+    "booking_guaranteed": false,
+    "observed_at": null,
+    "source": "user-reported guarded live Kiwi search",
+    "valid_for_other_dates": false
+  },
+  "transfer_evidence": null,
+  "transfer_added": false,
+  "fare_date_specific": true
+}

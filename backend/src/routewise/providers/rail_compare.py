@@ -20,9 +20,10 @@ class RailComparison:
     executed:int
     live_verified:bool=False
     observations:tuple=()
+    candidate_audit:object=None
 
 
-def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class='3A',quota='GN',max_candidates=3,allow_rac=False,require_cancellation=False,cancellation_snapshot=None,cancellation_now=None,fetch_cancellation=False,diagnostic_categories=False,allow_indicative_fares=False):
+def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class='3A',quota='GN',max_candidates=3,allow_rac=False,require_cancellation=False,cancellation_snapshot=None,cancellation_now=None,fetch_cancellation=False,diagnostic_categories=False,allow_indicative_fares=False,candidate_numbers=None):
     if not isinstance(search_id,str) or not search_id:
         raise ValueError('search_id required')
     if type(max_candidates) is not int or not 1<=max_candidates<=10:
@@ -38,24 +39,33 @@ def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class
     station(origin);station(destination);token(travel_class);token(quota)
     if origin==destination:
         raise ValueError('Same origin and destination')
-    search=Lookup('train',RailOperation('search',(origin,destination,travel_date.isoformat())))
-    batch=planner.execute(search_id,[search])
-    executed=batch.executed
-    if search not in batch.quotes:
-        return RailComparison((),(('search','unavailable'),),True,executed)
-    response=batch.quotes[search]
-    if not isinstance(response,dict) or response.get('success') is not True or not isinstance(response.get('data'),list):
-        return RailComparison((),(('search','invalid response'),),True,executed)
-    numbers=[]
-    for row in response['data']:
-        if not isinstance(row,dict):continue
-        number=row.get('trainNo')
-        if (isinstance(number,str) and len(number)==5 and number.isascii() and number.isdigit()
-            and row.get('fromStation')==origin and row.get('toStation')==destination
-            and number not in numbers):
-            numbers.append(number)
-        if len(numbers)>=max_candidates:break
-    journeys=[];rejected=[];observations=[];incomplete=batch.incomplete
+    candidate_audit=None
+    if candidate_numbers is None:
+        search=Lookup('train',RailOperation('search',(origin,destination,travel_date.isoformat())))
+        batch=planner.execute(search_id,[search])
+        executed=batch.executed
+        if search not in batch.quotes:
+            return RailComparison((),(('search','unavailable'),),True,executed)
+        response=batch.quotes[search]
+        if not isinstance(response,dict) or response.get('success') is not True or not isinstance(response.get('data'),list):
+            return RailComparison((),(('search','invalid response'),),True,executed)
+        from .rail_candidate_audit import audit_search_candidates
+        candidate_audit=audit_search_candidates(response['data'],origin=origin,
+                                                 destination=destination,max_candidates=max_candidates)
+        numbers=list(candidate_audit.selected)
+        incomplete=batch.incomplete
+    else:
+        # Explicit research candidates bypass SEARCH only; each must still pass
+        # schedule, fare, availability, composition and cancellation validation.
+        if (not isinstance(candidate_numbers,tuple) or len(candidate_numbers)>max_candidates or
+            len(candidate_numbers)!=len(set(candidate_numbers)) or
+            any(not isinstance(n,str) or len(n)!=5 or not n.isascii() or not n.isdigit()
+                for n in candidate_numbers)):
+            raise ValueError('Invalid explicit railway candidates')
+        numbers=list(candidate_numbers)
+        executed=0
+        incomplete=False
+    journeys=[];rejected=[];observations=[]
     for number in numbers:
         ops=(
             RailOperation('schedule',(number,)),
@@ -107,4 +117,4 @@ def compare_rail(planner,search_id,*,origin,destination,travel_date,travel_class
                 continue
         journeys.append(leg)
     journeys.sort(key=lambda leg:(leg.fare_inr,leg.arrive-leg.depart,leg.train_number))
-    return RailComparison(tuple(journeys),tuple(rejected),incomplete,executed,observations=tuple(observations))
+    return RailComparison(tuple(journeys),tuple(rejected),incomplete,executed,observations=tuple(observations),candidate_audit=candidate_audit)

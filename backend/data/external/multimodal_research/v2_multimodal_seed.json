@@ -1,0 +1,85 @@
+{
+  "version": "v2-candidate-multimodal-seed-v1",
+  "stops": [
+    {
+      "stop_id": "rail:NDLS",
+      "city": "Delhi",
+      "mode": "TRAIN",
+      "provider_code": "NDLS",
+      "label": "New Delhi"
+    },
+    {
+      "stop_id": "rail:ADI",
+      "city": "Ahmedabad",
+      "mode": "TRAIN",
+      "provider_code": "ADI",
+      "label": "Ahmedabad Junction"
+    },
+    {
+      "stop_id": "rail:SBC",
+      "city": "Bengaluru",
+      "mode": "TRAIN",
+      "provider_code": "SBC",
+      "label": "Bengaluru City Junction"
+    },
+    {
+      "stop_id": "rail:SC",
+      "city": "Hyderabad",
+      "mode": "TRAIN",
+      "provider_code": "SC",
+      "label": "Secunderabad Junction"
+    },
+    {
+      "stop_id": "rail:LTT",
+      "city": "Mumbai",
+      "mode": "TRAIN",
+      "provider_code": "LTT",
+      "label": "Lokmanya Tilak Terminus"
+    },
+    {
+      "stop_id": "air:BLR",
+      "city": "Bengaluru",
+      "mode": "FLIGHT",
+      "provider_code": "BLR",
+      "label": "Bengaluru Airport"
+    },
+    {
+      "stop_id": "air:HYD",
+      "city": "Hyderabad",
+      "mode": "FLIGHT",
+      "provider_code": "HYD",
+      "label": "Hyderabad Airport"
+    },
+    {
+      "stop_id": "air:BOM",
+      "city": "Mumbai",
+      "mode": "FLIGHT",
+      "provider_code": "BOM",
+      "label": "Mumbai Airport"
+    },
+    {
+      "stop_id": "air:AMD",
+      "city": "Ahmedabad",
+      "mode": "FLIGHT",
+      "provider_code": "AMD",
+      "label": "Ahmedabad Airport"
+    },
+    {
+      "stop_id": "air:DEL",
+      "city": "Delhi",
+      "mode": "FLIGHT",
+      "provider_code": "DEL",
+      "label": "Delhi Airport"
+    }
+  ],
+  "edges": [
+    {
+      "origin": "Delhi",
+      "destination": "Ahmedabad",
+      "mode": "TRAIN",
+      "estimated_fare_paise": 55100,
+      "estimated_duration_minutes": 865
+    }
+  ],
+  "transfers": []
+}

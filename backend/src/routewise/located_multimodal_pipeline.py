@@ -17,6 +17,7 @@ from .journey_preferences import TravelPreferences
 from .provider_guard import ProviderGuard
 from .city_comparison_v0150 import diversify_paths, compare_intercity_fares
 from .city_connection_candidates import find_city_candidates
+from .conditional_route_candidates import conditional_two_leg_candidates
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,7 @@ class LocatedSearchResult:
     booking_guaranteed: bool = False
     city_connection_candidates: tuple = ()
     intercity_comparisons: tuple = ()
+    conditional_routes: tuple = ()
 
 
 def _city_and_endpoints(registry, name):
@@ -148,9 +150,12 @@ def search_located_network(edges, *, registry, origin, destination, journey_date
     if city_candidates:
         warnings.append('UNVERIFIED_CITY_CONNECTION_CANDIDATES')
     warnings = tuple(dict.fromkeys(warnings))
+    conditional_routes = conditional_two_leg_candidates(
+        normalized, registry, starts, ends, preferences, limit=max_results)
     comparisons = compare_intercity_fares(ordered[:max_results], city_candidates, preferences.priority, limit=max_results)
     return LocatedSearchResult(graph, resolved.plan, exact_execution,
                                tuple(ordered[:max_results]), warnings,
                                not any(w != 'CITY_ACCESS_EGRESS_NOT_PRICED' for w in warnings),
                                city_connection_candidates=city_candidates,
-                               intercity_comparisons=comparisons)
+                               intercity_comparisons=comparisons,
+                               conditional_routes=conditional_routes)

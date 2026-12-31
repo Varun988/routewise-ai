@@ -68,3 +68,43 @@ def build_city_candidates(previews, registry, origin, destination, *, max_legs=3
                                 'data_mode':x.data_mode} for x in items]})
         if len(output)>=max_results:break
     return tuple(output)
+
+
+def build_preferred_city_candidates(previews, registry, origin, destination, *,
+                                    preferences=None, max_results=10,
+                                    cross_stop_buffer_minutes=180):
+    """Rank intercity-only city candidates under TravelPreferences.
+
+    These are unverified candidates, not confirmed or door-to-door journeys.
+    Cross-stop buffer is a conservative heuristic, not local routing.
+    """
+    from .journey_preferences import TravelPreferences, _acceptable
+    if preferences is None:
+        preferences = TravelPreferences()
+    if not isinstance(preferences, TravelPreferences):
+        raise ValueError('TravelPreferences required')
+    if type(max_results) is not int or not 1 <= max_results <= 10:
+        raise ValueError('Invalid result limit')
+    # Filter BEFORE bounded enumeration, so disallowed cheap legs do not crowd
+    # out valid candidates. Keep the existing city candidate builder authoritative.
+    usable = tuple(p for p in previews if _acceptable(p, preferences))
+    candidates = build_city_candidates(
+        usable, registry, origin, destination,
+        max_legs=preferences.max_transfers + 1,
+        max_results=10,
+        cross_stop_buffer_minutes=cross_stop_buffer_minutes)
+    filtered = []
+    for candidate in candidates:
+        if preferences.max_fare_paise is not None and candidate['intercity_fare_paise'] > preferences.max_fare_paise:
+            continue
+        if preferences.max_duration_minutes is not None and candidate['duration_minutes'] > preferences.max_duration_minutes:
+            continue
+        if preferences.arrive_by is not None:
+            from datetime import datetime
+            if datetime.fromisoformat(candidate['legs'][-1]['arrival']) > preferences.arrive_by:
+                continue
+        filtered.append(candidate)
+    if preferences.priority == 'FASTEST':
+        filtered.sort(key=lambda c: (c['duration_minutes'], c['intercity_fare_paise'], len(c['legs'])))
+    # The base builder already sorts by cheapest; maintain its ordering otherwise.
+    return tuple(filtered[:max_results])

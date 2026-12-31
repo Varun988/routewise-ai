@@ -64,10 +64,16 @@ def execute_multimodal_plan(plan: QueryPlan, guard: ProviderGuard, *,
                 outcomes.append(QueryOutcome(q,'BUDGET_SKIPPED',provider))
                 continue
             attempted+=1
+            _rail_trace_holder=[]
             try:
                 def execute(query):
-                    values=tuple(adapter(origin=query.origin,destination=query.destination,
-                                         journey_date=query.journey_date))
+                    from .rail_lookup_trace import start, finish
+                    _rail_trace_token = start()
+                    try:
+                        values=tuple(adapter(origin=query.origin,destination=query.destination,
+                                             journey_date=query.journey_date))
+                    finally:
+                        _rail_trace_holder[:] = finish(_rail_trace_token)
                     if any(not isinstance(x,OptionPreview) or x.mode != expected for x in values):
                         raise ValueError('Invalid normalized inventory')
                     return values
@@ -79,7 +85,12 @@ def execute_multimodal_plan(plan: QueryPlan, guard: ProviderGuard, *,
                 continue
             except Exception as exc:
                 failed+=1
-                outcomes.append(QueryOutcome(q,'FAILED',provider,error_type=type(exc).__name__))
+                if provider == 'rail':
+                    from .rail_lookup_trace import failure_type
+                    _safe_type = failure_type(_rail_trace_holder, type(exc).__name__)
+                else:
+                    _safe_type = type(exc).__name__
+                outcomes.append(QueryOutcome(q,'FAILED',provider,error_type=_safe_type))
                 continue
         else:
             skipped+=1

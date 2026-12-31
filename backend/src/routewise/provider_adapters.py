@@ -16,6 +16,46 @@ from .providers.preview_bridges import (
 class IncompleteRailInventory(RuntimeError):
     pass
 
+class RailLookupIncomplete(IncompleteRailInventory):
+    pass
+
+class RailScheduleInvalid(IncompleteRailInventory):
+    pass
+
+class RailFareInvalid(IncompleteRailInventory):
+    pass
+
+class RailAvailabilityInvalid(IncompleteRailInventory):
+    pass
+
+class RailLegInvalid(IncompleteRailInventory):
+    pass
+
+class RailPreviewRejected(IncompleteRailInventory):
+    pass
+
+class RailCandidateRejected(IncompleteRailInventory):
+    pass
+
+
+def _classify_rail_incompleteness(comparison, batch):
+    """Classify a rejected batch from safe fixed reasons, not raw provider data.
+
+    Every class remains an IncompleteRailInventory. No partial results released.
+    """
+    reasons=[reason for _,reason in batch.rejected if isinstance(reason,str)]
+    if comparison.incomplete or 'provider incomplete' in reasons:
+        return RailLookupIncomplete
+    for marker,cls in (
+        ('validation failed:SCHEDULE',RailScheduleInvalid),
+        ('validation failed:FARE',RailFareInvalid),
+        ('validation failed:AVAILABILITY',RailAvailabilityInvalid),
+        ('validation failed:LEG_COMPOSITION',RailLegInvalid),
+        ('preview validation failed',RailPreviewRejected),
+    ):
+        if marker in reasons:return cls
+    return RailCandidateRejected
+
 
 class RailFareFreshnessUnverified(RuntimeError):
     """Rail provider returned only rejected cached-fare candidates."""
@@ -59,7 +99,7 @@ def make_rail_search(compare, *, allow_rac=False, allow_indicative_fares=False):
                     and all(reason == 'fare freshness unverified'
                             for _, reason in comparison.rejected)):
                 raise RailFareFreshnessUnverified('Rail fare freshness unverified')
-            raise IncompleteRailInventory('Rail comparison incomplete; results withheld')
+            raise _classify_rail_incompleteness(comparison,batch)('Rail comparison incomplete; results withheld')
         previews = tuple(batch.previews)
         if not allow_rac:
             previews = tuple(p for p in previews if p.availability_status != 'RAC')

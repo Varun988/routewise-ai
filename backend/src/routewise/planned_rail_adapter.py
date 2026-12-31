@@ -20,12 +20,15 @@ def make_planned_rail_search(planner, search_id_factory, *,
                              require_cancellation=False,
                              cancellation_snapshot=None,
                              cancellation_now=None,
-                             allow_indicative_fares=False):
+                             allow_indicative_fares=False,
+                             community_dataset_path=None):
     if not callable(search_id_factory) or planner is None or not callable(getattr(planner, 'execute', None)):
         raise RailAdapterConfigurationError('Configured planner and search ID factory required')
     if not isinstance(allowed_stations, (set, frozenset, tuple)) or not allowed_stations:
         raise RailAdapterConfigurationError('Explicit station allowlist required')
     stations = frozenset(station(x) for x in allowed_stations)
+    if community_dataset_path is not None and not isinstance(community_dataset_path,(str,__import__('os').PathLike)):
+        raise RailAdapterConfigurationError('Invalid community dataset path')
     token(travel_class)
     token(quota)
     if type(max_candidates) is not int or not 1 <= max_candidates <= 10:
@@ -46,6 +49,12 @@ def make_planned_rail_search(planner, search_id_factory, *,
         search_id = search_id_factory()
         if not isinstance(search_id, str) or not search_id.strip():
             raise RailAdapterConfigurationError('Nonempty search ID required')
+        explicit_candidates=None
+        if community_dataset_path is not None:
+            from .community_rail_discovery import discover_from_file
+            discovery=discover_from_file(community_dataset_path,origin=source,
+                destination=target,journey_date=journey_date,max_candidates=max_candidates)
+            explicit_candidates=tuple(c.train_number for c in discovery.candidates)
         return compare_rail(planner, search_id, origin=source, destination=target,
                             travel_date=journey_date, travel_class=travel_class,
                             quota=quota, max_candidates=max_candidates,
@@ -54,7 +63,8 @@ def make_planned_rail_search(planner, search_id_factory, *,
                             cancellation_snapshot=cancellation_snapshot,
                             cancellation_now=cancellation_now,
                             fetch_cancellation=False,
-                            allow_indicative_fares=allow_indicative_fares)
+                            allow_indicative_fares=allow_indicative_fares,
+                            **({'candidate_numbers':explicit_candidates,'diagnostic_categories':True} if community_dataset_path is not None else {}))
 
     # The v0.11.1 bridge rejects stale quotes and incomplete comparisons.
     return make_rail_search(compare, allow_rac=allow_rac,

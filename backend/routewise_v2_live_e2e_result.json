@@ -1,0 +1,1318 @@
+{
+  "data_mode": "UNVERIFIED_PROVIDER_PREVIEW",
+  "complete": false,
+  "warnings": [
+    "CITY_ACCESS_EGRESS_NOT_PRICED",
+    "UNVERIFIED_CITY_CONNECTION_CANDIDATES"
+  ],
+  "live_verified": false,
+  "booking_guaranteed": false,
+  "optimality_guaranteed": false,
+  "first_last_mile_included": false,
+  "priority": "CHEAPEST",
+  "candidate_cities": [
+    "hyderabad"
+  ],
+  "search_coverage": {
+    "planned_queries": 4,
+    "attempted_queries": 4,
+    "skipped_queries": 0,
+    "failed_queries": 0,
+    "inventory_previews": 28,
+    "execution_truncated": false,
+    "optimality_guaranteed": false
+  },
+  "provider_coverage": {
+    "planned_modes": [
+      "BUS",
+      "FLIGHT"
+    ],
+    "successful_modes": [
+      "BUS",
+      "FLIGHT"
+    ],
+    "outcome_counts": {
+      "OK": 4
+    },
+    "failure_type_counts": {},
+    "query_plan_safety": {
+      "query_count": 4,
+      "unique_query_count": 4,
+      "deduplicated": true,
+      "modes": [
+        "BUS",
+        "FLIGHT"
+      ],
+      "truncated": false,
+      "provider_calls_made_by_audit": 0,
+      "research_inventory_verified_by_audit": false
+    },
+    "inventory_modes": [
+      "BUS",
+      "FLIGHT"
+    ],
+    "planned_without_inventory": []
+  },
+  "city_level_candidates": [
+    {
+      "intercity_fare_paise": 1010100,
+      "duration_minutes": 175,
+      "local_transport_included": false,
+      "local_transfer_may_be_required": false,
+      "connection_feasibility_verified": false,
+      "live_itinerary_verified": false,
+      "data_mode": "PROVIDER_INVENTORY_CITY_CANDIDATE",
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI2758",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T00:15:00+05:30",
+          "arrival": "2027-01-05T03:10:00+05:30",
+          "fare_paise": 1010100,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1056200,
+      "duration_minutes": 180,
+      "local_transport_included": false,
+      "local_transfer_may_be_required": false,
+      "connection_feasibility_verified": false,
+      "live_itinerary_verified": false,
+      "data_mode": "PROVIDER_INVENTORY_CITY_CANDIDATE",
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI9833",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T21:25:00+05:30",
+          "arrival": "2027-01-06T00:25:00+05:30",
+          "fare_paise": 1056200,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1063900,
+      "duration_minutes": 180,
+      "local_transport_included": false,
+      "local_transfer_may_be_required": false,
+      "connection_feasibility_verified": false,
+      "live_itinerary_verified": false,
+      "data_mode": "PROVIDER_INVENTORY_CITY_CANDIDATE",
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI9547",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T05:30:00+05:30",
+          "arrival": "2027-01-05T08:30:00+05:30",
+          "fare_paise": 1063900,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1097700,
+      "duration_minutes": 175,
+      "local_transport_included": false,
+      "local_transfer_may_be_required": false,
+      "connection_feasibility_verified": false,
+      "live_itinerary_verified": false,
+      "data_mode": "PROVIDER_INVENTORY_CITY_CANDIDATE",
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1823",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T06:10:00+05:30",
+          "arrival": "2027-01-05T09:05:00+05:30",
+          "fare_paise": 1097700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1097700,
+      "duration_minutes": 175,
+      "local_transport_included": false,
+      "local_transfer_may_be_required": false,
+      "connection_feasibility_verified": false,
+      "live_itinerary_verified": false,
+      "data_mode": "PROVIDER_INVENTORY_CITY_CANDIDATE",
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1828",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T19:05:00+05:30",
+          "arrival": "2027-01-05T22:00:00+05:30",
+          "fare_paise": 1097700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1097700,
+      "duration_minutes": 180,
+      "local_transport_included": false,
+      "local_transfer_may_be_required": false,
+      "connection_feasibility_verified": false,
+      "live_itinerary_verified": false,
+      "data_mode": "PROVIDER_INVENTORY_CITY_CANDIDATE",
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1381",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T14:15:00+05:30",
+          "arrival": "2027-01-05T17:15:00+05:30",
+          "fare_paise": 1097700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1101700,
+      "duration_minutes": 170,
+      "local_transport_included": false,
+      "local_transfer_may_be_required": false,
+      "connection_feasibility_verified": false,
+      "live_itinerary_verified": false,
+      "data_mode": "PROVIDER_INVENTORY_CITY_CANDIDATE",
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1811",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T04:10:00+05:30",
+          "arrival": "2027-01-05T07:00:00+05:30",
+          "fare_paise": 1101700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1101700,
+      "duration_minutes": 175,
+      "local_transport_included": false,
+      "local_transfer_may_be_required": false,
+      "connection_feasibility_verified": false,
+      "live_itinerary_verified": false,
+      "data_mode": "PROVIDER_INVENTORY_CITY_CANDIDATE",
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1301",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T05:00:00+05:30",
+          "arrival": "2027-01-05T07:55:00+05:30",
+          "fare_paise": 1101700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1114500,
+      "duration_minutes": 170,
+      "local_transport_included": false,
+      "local_transfer_may_be_required": false,
+      "connection_feasibility_verified": false,
+      "live_itinerary_verified": false,
+      "data_mode": "PROVIDER_INVENTORY_CITY_CANDIDATE",
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI428",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T14:35:00+05:30",
+          "arrival": "2027-01-05T17:25:00+05:30",
+          "fare_paise": 1114500,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1114500,
+      "duration_minutes": 175,
+      "local_transport_included": false,
+      "local_transfer_may_be_required": false,
+      "connection_feasibility_verified": false,
+      "live_itinerary_verified": false,
+      "data_mode": "PROVIDER_INVENTORY_CITY_CANDIDATE",
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI2818",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T19:30:00+05:30",
+          "arrival": "2027-01-05T22:25:00+05:30",
+          "fare_paise": 1114500,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    }
+  ],
+  "returned_count": 10,
+  "conditional_routes": [
+    {
+      "status": "CONDITIONAL_SELF_MANAGED",
+      "schedule_feasible": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "total_fare_is_complete": false,
+      "known_leg_fare_paise": 1140900,
+      "duration_minutes": 1300,
+      "transfers": 1,
+      "local_transfer_required": true,
+      "local_transfer_time_verified": false,
+      "local_transfer_fare_included": false,
+      "connections": [
+        {
+          "status": "CONDITIONAL_SELF_MANAGED",
+          "reasons": [
+            "EXPLICIT_LOCAL_TRANSFER_REQUIRED"
+          ],
+          "connection_gap_minutes": 445.0,
+          "minimum_known_buffer_minutes": 160,
+          "transfer_time_verified": false,
+          "transfer_fare_included": false
+        }
+      ],
+      "legs": [
+        {
+          "mode": "BUS",
+          "provider": "ABHIBUS_MCP",
+          "service_id": "7/Bengaluru/3/Hyderabad/2027-01-05/5192723293:seat:5G",
+          "origin_stop": "bus:BLR:MADIWALA",
+          "destination_stop": "bus:HYD:KPHB",
+          "departure": "2027-01-05T19:35:00+05:30",
+          "arrival": "2027-01-06T07:30:00+05:30",
+          "fare_paise": 61800,
+          "availability": "UNCONFIRMED",
+          "data_mode": "SEAT_QUOTE_UNVERIFIED",
+          "observed_at": "2026-12-31T19:49:26.316800+00:00"
+        },
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI2541",
+          "origin_stop": "air:HYD",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-06T14:55:00+05:30",
+          "arrival": "2027-01-06T17:15:00+05:30",
+          "fare_paise": 1079100,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:30.452792+00:00"
+        }
+      ],
+      "note": "Self-managed terminal change; time and fare are unknown. Not a verified feasible itinerary."
+    },
+    {
+      "status": "CONDITIONAL_SELF_MANAGED",
+      "schedule_feasible": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "total_fare_is_complete": false,
+      "known_leg_fare_paise": 1140900,
+      "duration_minutes": 1465,
+      "transfers": 1,
+      "local_transfer_required": true,
+      "local_transfer_time_verified": false,
+      "local_transfer_fare_included": false,
+      "connections": [
+        {
+          "status": "CONDITIONAL_SELF_MANAGED",
+          "reasons": [
+            "EXPLICIT_LOCAL_TRANSFER_REQUIRED"
+          ],
+          "connection_gap_minutes": 615.0,
+          "minimum_known_buffer_minutes": 160,
+          "transfer_time_verified": false,
+          "transfer_fare_included": false
+        }
+      ],
+      "legs": [
+        {
+          "mode": "BUS",
+          "provider": "ABHIBUS_MCP",
+          "service_id": "7/Bengaluru/3/Hyderabad/2027-01-05/5192723293:seat:5G",
+          "origin_stop": "bus:BLR:MADIWALA",
+          "destination_stop": "bus:HYD:KPHB",
+          "departure": "2027-01-05T19:35:00+05:30",
+          "arrival": "2027-01-06T07:30:00+05:30",
+          "fare_paise": 61800,
+          "availability": "UNCONFIRMED",
+          "data_mode": "SEAT_QUOTE_UNVERIFIED",
+          "observed_at": "2026-12-31T19:49:26.316800+00:00"
+        },
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI2880",
+          "origin_stop": "air:HYD",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-06T17:45:00+05:30",
+          "arrival": "2027-01-06T20:00:00+05:30",
+          "fare_paise": 1079100,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:30.452792+00:00"
+        }
+      ],
+      "note": "Self-managed terminal change; time and fare are unknown. Not a verified feasible itinerary."
+    },
+    {
+      "status": "CONDITIONAL_SELF_MANAGED",
+      "schedule_feasible": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "total_fare_is_complete": false,
+      "known_leg_fare_paise": 1140900,
+      "duration_minutes": 1575,
+      "transfers": 1,
+      "local_transfer_required": true,
+      "local_transfer_time_verified": false,
+      "local_transfer_fare_included": false,
+      "connections": [
+        {
+          "status": "CONDITIONAL_SELF_MANAGED",
+          "reasons": [
+            "EXPLICIT_LOCAL_TRANSFER_REQUIRED"
+          ],
+          "connection_gap_minutes": 715.0,
+          "minimum_known_buffer_minutes": 160,
+          "transfer_time_verified": false,
+          "transfer_fare_included": false
+        }
+      ],
+      "legs": [
+        {
+          "mode": "BUS",
+          "provider": "ABHIBUS_MCP",
+          "service_id": "7/Bengaluru/3/Hyderabad/2027-01-05/5192723293:seat:5G",
+          "origin_stop": "bus:BLR:MADIWALA",
+          "destination_stop": "bus:HYD:KPHB",
+          "departure": "2027-01-05T19:35:00+05:30",
+          "arrival": "2027-01-06T07:30:00+05:30",
+          "fare_paise": 61800,
+          "availability": "UNCONFIRMED",
+          "data_mode": "SEAT_QUOTE_UNVERIFIED",
+          "observed_at": "2026-12-31T19:49:26.316800+00:00"
+        },
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI2520",
+          "origin_stop": "air:HYD",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-06T19:25:00+05:30",
+          "arrival": "2027-01-06T21:50:00+05:30",
+          "fare_paise": 1079100,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:30.452792+00:00"
+        }
+      ],
+      "note": "Self-managed terminal change; time and fare are unknown. Not a verified feasible itinerary."
+    },
+    {
+      "status": "CONDITIONAL_SELF_MANAGED",
+      "schedule_feasible": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "total_fare_is_complete": false,
+      "known_leg_fare_paise": 1332800,
+      "duration_minutes": 1460,
+      "transfers": 1,
+      "local_transfer_required": true,
+      "local_transfer_time_verified": false,
+      "local_transfer_fare_included": false,
+      "connections": [
+        {
+          "status": "CONDITIONAL_SELF_MANAGED",
+          "reasons": [
+            "EXPLICIT_LOCAL_TRANSFER_REQUIRED"
+          ],
+          "connection_gap_minutes": 595.0,
+          "minimum_known_buffer_minutes": 160,
+          "transfer_time_verified": false,
+          "transfer_fare_included": false
+        }
+      ],
+      "legs": [
+        {
+          "mode": "BUS",
+          "provider": "ABHIBUS_MCP",
+          "service_id": "7/Bengaluru/3/Hyderabad/2027-01-05/5192723293:seat:5G",
+          "origin_stop": "bus:BLR:MADIWALA",
+          "destination_stop": "bus:HYD:KPHB",
+          "departure": "2027-01-05T19:35:00+05:30",
+          "arrival": "2027-01-06T07:30:00+05:30",
+          "fare_paise": 61800,
+          "availability": "UNCONFIRMED",
+          "data_mode": "SEAT_QUOTE_UNVERIFIED",
+          "observed_at": "2026-12-31T19:49:26.316800+00:00"
+        },
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1205",
+          "origin_stop": "air:HYD",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-06T17:25:00+05:30",
+          "arrival": "2027-01-06T19:55:00+05:30",
+          "fare_paise": 1271000,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:30.452792+00:00"
+        }
+      ],
+      "note": "Self-managed terminal change; time and fare are unknown. Not a verified feasible itinerary."
+    }
+  ],
+  "conditional_route_count": 4,
+  "routes": [
+    {
+      "total_fare_paise": 1010100,
+      "duration_minutes": 175,
+      "transfers": 0,
+      "schedule_feasible": true,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI2758",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T00:15:00+05:30",
+          "arrival": "2027-01-05T03:10:00+05:30",
+          "fare_paise": 1010100,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:25.172967+00:00"
+        }
+      ],
+      "local_transfers": []
+    },
+    {
+      "total_fare_paise": 1056200,
+      "duration_minutes": 180,
+      "transfers": 0,
+      "schedule_feasible": true,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI9833",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T21:25:00+05:30",
+          "arrival": "2027-01-06T00:25:00+05:30",
+          "fare_paise": 1056200,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:25.172967+00:00"
+        }
+      ],
+      "local_transfers": []
+    },
+    {
+      "total_fare_paise": 1063900,
+      "duration_minutes": 180,
+      "transfers": 0,
+      "schedule_feasible": true,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI9547",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T05:30:00+05:30",
+          "arrival": "2027-01-05T08:30:00+05:30",
+          "fare_paise": 1063900,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:25.172967+00:00"
+        }
+      ],
+      "local_transfers": []
+    },
+    {
+      "total_fare_paise": 1097700,
+      "duration_minutes": 175,
+      "transfers": 0,
+      "schedule_feasible": true,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1823",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T06:10:00+05:30",
+          "arrival": "2027-01-05T09:05:00+05:30",
+          "fare_paise": 1097700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:25.172967+00:00"
+        }
+      ],
+      "local_transfers": []
+    },
+    {
+      "total_fare_paise": 1097700,
+      "duration_minutes": 175,
+      "transfers": 0,
+      "schedule_feasible": true,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1828",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T19:05:00+05:30",
+          "arrival": "2027-01-05T22:00:00+05:30",
+          "fare_paise": 1097700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:25.172967+00:00"
+        }
+      ],
+      "local_transfers": []
+    },
+    {
+      "total_fare_paise": 1097700,
+      "duration_minutes": 180,
+      "transfers": 0,
+      "schedule_feasible": true,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1381",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T14:15:00+05:30",
+          "arrival": "2027-01-05T17:15:00+05:30",
+          "fare_paise": 1097700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:25.172967+00:00"
+        }
+      ],
+      "local_transfers": []
+    },
+    {
+      "total_fare_paise": 1101700,
+      "duration_minutes": 170,
+      "transfers": 0,
+      "schedule_feasible": true,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1811",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T04:10:00+05:30",
+          "arrival": "2027-01-05T07:00:00+05:30",
+          "fare_paise": 1101700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:25.172967+00:00"
+        }
+      ],
+      "local_transfers": []
+    },
+    {
+      "total_fare_paise": 1101700,
+      "duration_minutes": 175,
+      "transfers": 0,
+      "schedule_feasible": true,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1301",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T05:00:00+05:30",
+          "arrival": "2027-01-05T07:55:00+05:30",
+          "fare_paise": 1101700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:25.172967+00:00"
+        }
+      ],
+      "local_transfers": []
+    },
+    {
+      "total_fare_paise": 1101700,
+      "duration_minutes": 180,
+      "transfers": 0,
+      "schedule_feasible": true,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI9547",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T05:30:00+05:30",
+          "arrival": "2027-01-05T08:30:00+05:30",
+          "fare_paise": 1101700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:25.172967+00:00"
+        }
+      ],
+      "local_transfers": []
+    },
+    {
+      "total_fare_paise": 1101700,
+      "duration_minutes": 180,
+      "transfers": 0,
+      "schedule_feasible": true,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI9833",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-05T21:25:00+05:30",
+          "arrival": "2027-01-06T00:25:00+05:30",
+          "fare_paise": 1101700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:25.172967+00:00"
+        }
+      ],
+      "local_transfers": []
+    }
+  ],
+  "city_connection_candidates": [
+    {
+      "intercity_fare_paise": 1140900,
+      "elapsed_minutes": 920,
+      "fare_scope": "INTERCITY_TICKETS_ONLY",
+      "schedule_feasible": false,
+      "connection_feasibility": "UNVERIFIED",
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "local_travel_cost_included": false,
+      "local_connections": [
+        {
+          "city": "Hyderabad",
+          "arrival_stop": "bus:HYD:KPHB",
+          "departure_stop": "air:HYD",
+          "local_travel_required": true,
+          "local_travel_time_known": false,
+          "local_travel_fare_included": false,
+          "feasibility": "UNVERIFIED"
+        }
+      ],
+      "legs": [
+        {
+          "mode": "BUS",
+          "provider": "ABHIBUS_MCP",
+          "service_id": "7/Bengaluru/3/Hyderabad/2027-01-05/5192723293:seat:5G",
+          "origin_stop": "bus:BLR:MADIWALA",
+          "destination_stop": "bus:HYD:KPHB",
+          "departure": "2027-01-05T19:35:00+05:30",
+          "arrival": "2027-01-06T07:30:00+05:30",
+          "fare_paise": 61800,
+          "availability": "UNCONFIRMED",
+          "data_mode": "SEAT_QUOTE_UNVERIFIED",
+          "observed_at": "2026-12-31T19:49:26.316800+00:00"
+        },
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI2466",
+          "origin_stop": "air:HYD",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-06T08:35:00+05:30",
+          "arrival": "2027-01-06T10:55:00+05:30",
+          "fare_paise": 1079100,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:30.452792+00:00"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1140900,
+      "elapsed_minutes": 1300,
+      "fare_scope": "INTERCITY_TICKETS_ONLY",
+      "schedule_feasible": false,
+      "connection_feasibility": "UNVERIFIED",
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "local_travel_cost_included": false,
+      "local_connections": [
+        {
+          "city": "Hyderabad",
+          "arrival_stop": "bus:HYD:KPHB",
+          "departure_stop": "air:HYD",
+          "local_travel_required": true,
+          "local_travel_time_known": false,
+          "local_travel_fare_included": false,
+          "feasibility": "UNVERIFIED"
+        }
+      ],
+      "legs": [
+        {
+          "mode": "BUS",
+          "provider": "ABHIBUS_MCP",
+          "service_id": "7/Bengaluru/3/Hyderabad/2027-01-05/5192723293:seat:5G",
+          "origin_stop": "bus:BLR:MADIWALA",
+          "destination_stop": "bus:HYD:KPHB",
+          "departure": "2027-01-05T19:35:00+05:30",
+          "arrival": "2027-01-06T07:30:00+05:30",
+          "fare_paise": 61800,
+          "availability": "UNCONFIRMED",
+          "data_mode": "SEAT_QUOTE_UNVERIFIED",
+          "observed_at": "2026-12-31T19:49:26.316800+00:00"
+        },
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI2541",
+          "origin_stop": "air:HYD",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-06T14:55:00+05:30",
+          "arrival": "2027-01-06T17:15:00+05:30",
+          "fare_paise": 1079100,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:30.452792+00:00"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1140900,
+      "elapsed_minutes": 1465,
+      "fare_scope": "INTERCITY_TICKETS_ONLY",
+      "schedule_feasible": false,
+      "connection_feasibility": "UNVERIFIED",
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "local_travel_cost_included": false,
+      "local_connections": [
+        {
+          "city": "Hyderabad",
+          "arrival_stop": "bus:HYD:KPHB",
+          "departure_stop": "air:HYD",
+          "local_travel_required": true,
+          "local_travel_time_known": false,
+          "local_travel_fare_included": false,
+          "feasibility": "UNVERIFIED"
+        }
+      ],
+      "legs": [
+        {
+          "mode": "BUS",
+          "provider": "ABHIBUS_MCP",
+          "service_id": "7/Bengaluru/3/Hyderabad/2027-01-05/5192723293:seat:5G",
+          "origin_stop": "bus:BLR:MADIWALA",
+          "destination_stop": "bus:HYD:KPHB",
+          "departure": "2027-01-05T19:35:00+05:30",
+          "arrival": "2027-01-06T07:30:00+05:30",
+          "fare_paise": 61800,
+          "availability": "UNCONFIRMED",
+          "data_mode": "SEAT_QUOTE_UNVERIFIED",
+          "observed_at": "2026-12-31T19:49:26.316800+00:00"
+        },
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI2880",
+          "origin_stop": "air:HYD",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-06T17:45:00+05:30",
+          "arrival": "2027-01-06T20:00:00+05:30",
+          "fare_paise": 1079100,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:30.452792+00:00"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1140900,
+      "elapsed_minutes": 1575,
+      "fare_scope": "INTERCITY_TICKETS_ONLY",
+      "schedule_feasible": false,
+      "connection_feasibility": "UNVERIFIED",
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "local_travel_cost_included": false,
+      "local_connections": [
+        {
+          "city": "Hyderabad",
+          "arrival_stop": "bus:HYD:KPHB",
+          "departure_stop": "air:HYD",
+          "local_travel_required": true,
+          "local_travel_time_known": false,
+          "local_travel_fare_included": false,
+          "feasibility": "UNVERIFIED"
+        }
+      ],
+      "legs": [
+        {
+          "mode": "BUS",
+          "provider": "ABHIBUS_MCP",
+          "service_id": "7/Bengaluru/3/Hyderabad/2027-01-05/5192723293:seat:5G",
+          "origin_stop": "bus:BLR:MADIWALA",
+          "destination_stop": "bus:HYD:KPHB",
+          "departure": "2027-01-05T19:35:00+05:30",
+          "arrival": "2027-01-06T07:30:00+05:30",
+          "fare_paise": 61800,
+          "availability": "UNCONFIRMED",
+          "data_mode": "SEAT_QUOTE_UNVERIFIED",
+          "observed_at": "2026-12-31T19:49:26.316800+00:00"
+        },
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "AI2520",
+          "origin_stop": "air:HYD",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-06T19:25:00+05:30",
+          "arrival": "2027-01-06T21:50:00+05:30",
+          "fare_paise": 1079100,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:30.452792+00:00"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1315400,
+      "elapsed_minutes": 995,
+      "fare_scope": "INTERCITY_TICKETS_ONLY",
+      "schedule_feasible": false,
+      "connection_feasibility": "UNVERIFIED",
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "local_travel_cost_included": false,
+      "local_connections": [
+        {
+          "city": "Hyderabad",
+          "arrival_stop": "bus:HYD:KPHB",
+          "departure_stop": "air:HYD",
+          "local_travel_required": true,
+          "local_travel_time_known": false,
+          "local_travel_fare_included": false,
+          "feasibility": "UNVERIFIED"
+        }
+      ],
+      "legs": [
+        {
+          "mode": "BUS",
+          "provider": "ABHIBUS_MCP",
+          "service_id": "7/Bengaluru/3/Hyderabad/2027-01-05/5192723293:seat:5G",
+          "origin_stop": "bus:BLR:MADIWALA",
+          "destination_stop": "bus:HYD:KPHB",
+          "departure": "2027-01-05T19:35:00+05:30",
+          "arrival": "2027-01-06T07:30:00+05:30",
+          "fare_paise": 61800,
+          "availability": "UNCONFIRMED",
+          "data_mode": "SEAT_QUOTE_UNVERIFIED",
+          "observed_at": "2026-12-31T19:49:26.316800+00:00"
+        },
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "6E5057",
+          "origin_stop": "air:HYD",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-06T09:40:00+05:30",
+          "arrival": "2027-01-06T12:10:00+05:30",
+          "fare_paise": 1253600,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:30.452792+00:00"
+        }
+      ]
+    },
+    {
+      "intercity_fare_paise": 1332800,
+      "elapsed_minutes": 1460,
+      "fare_scope": "INTERCITY_TICKETS_ONLY",
+      "schedule_feasible": false,
+      "connection_feasibility": "UNVERIFIED",
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "local_travel_cost_included": false,
+      "local_connections": [
+        {
+          "city": "Hyderabad",
+          "arrival_stop": "bus:HYD:KPHB",
+          "departure_stop": "air:HYD",
+          "local_travel_required": true,
+          "local_travel_time_known": false,
+          "local_travel_fare_included": false,
+          "feasibility": "UNVERIFIED"
+        }
+      ],
+      "legs": [
+        {
+          "mode": "BUS",
+          "provider": "ABHIBUS_MCP",
+          "service_id": "7/Bengaluru/3/Hyderabad/2027-01-05/5192723293:seat:5G",
+          "origin_stop": "bus:BLR:MADIWALA",
+          "destination_stop": "bus:HYD:KPHB",
+          "departure": "2027-01-05T19:35:00+05:30",
+          "arrival": "2027-01-06T07:30:00+05:30",
+          "fare_paise": 61800,
+          "availability": "UNCONFIRMED",
+          "data_mode": "SEAT_QUOTE_UNVERIFIED",
+          "observed_at": "2026-12-31T19:49:26.316800+00:00"
+        },
+        {
+          "mode": "FLIGHT",
+          "provider": "KIWI_MCP",
+          "service_id": "QP1205",
+          "origin_stop": "air:HYD",
+          "destination_stop": "air:DEL",
+          "departure": "2027-01-06T17:25:00+05:30",
+          "arrival": "2027-01-06T19:55:00+05:30",
+          "fare_paise": 1271000,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE",
+          "observed_at": "2026-12-31T19:49:30.452792+00:00"
+        }
+      ]
+    }
+  ],
+  "city_connection_candidate_count": 6,
+  "intercity_comparisons": [
+    {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1010100,
+      "elapsed_minutes": 175,
+      "schedule_feasible": true,
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "local_cost_included": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "service_id": "AI2758",
+          "fare_paise": 1010100,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1056200,
+      "elapsed_minutes": 180,
+      "schedule_feasible": true,
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "local_cost_included": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "service_id": "AI9833",
+          "fare_paise": 1056200,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1063900,
+      "elapsed_minutes": 180,
+      "schedule_feasible": true,
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "local_cost_included": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "service_id": "AI9547",
+          "fare_paise": 1063900,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1097700,
+      "elapsed_minutes": 175,
+      "schedule_feasible": true,
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "local_cost_included": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "service_id": "QP1823",
+          "fare_paise": 1097700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1097700,
+      "elapsed_minutes": 175,
+      "schedule_feasible": true,
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "local_cost_included": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "service_id": "QP1828",
+          "fare_paise": 1097700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1097700,
+      "elapsed_minutes": 180,
+      "schedule_feasible": true,
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "local_cost_included": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "service_id": "QP1381",
+          "fare_paise": 1097700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1101700,
+      "elapsed_minutes": 170,
+      "schedule_feasible": true,
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "local_cost_included": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "service_id": "QP1811",
+          "fare_paise": 1101700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1101700,
+      "elapsed_minutes": 175,
+      "schedule_feasible": true,
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "local_cost_included": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "service_id": "QP1301",
+          "fare_paise": 1101700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1101700,
+      "elapsed_minutes": 180,
+      "schedule_feasible": true,
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "local_cost_included": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "service_id": "AI9547",
+          "fare_paise": 1101700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    },
+    {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1101700,
+      "elapsed_minutes": 180,
+      "schedule_feasible": true,
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "local_cost_included": false,
+      "verified_itinerary": false,
+      "booking_guaranteed": false,
+      "legs": [
+        {
+          "mode": "FLIGHT",
+          "origin_stop": "air:BLR",
+          "destination_stop": "air:DEL",
+          "service_id": "AI9833",
+          "fare_paise": 1101700,
+          "availability": "UNCONFIRMED",
+          "data_mode": "PROVIDER_QUOTE"
+        }
+      ]
+    }
+  ],
+  "intercity_comparison_count": 10,
+  "intercity_highlights": {
+    "cheapest_overall_ticket_preview": {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1010100,
+      "modes": [
+        "FLIGHT"
+      ],
+      "stops": [
+        {
+          "origin": "air:BLR",
+          "destination": "air:DEL"
+        }
+      ],
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "booking_guaranteed": false,
+      "local_transport_cost_included": false
+    },
+    "cheapest_direct_ticket_preview": {
+      "category": "STRICT_ROUTE_PREVIEW",
+      "intercity_fare_paise": 1010100,
+      "modes": [
+        "FLIGHT"
+      ],
+      "stops": [
+        {
+          "origin": "air:BLR",
+          "destination": "air:DEL"
+        }
+      ],
+      "connection_feasibility": "SCHEDULE_EVALUATED",
+      "booking_guaranteed": false,
+      "local_transport_cost_included": false
+    },
+    "cheapest_connecting_ticket_preview": {
+      "category": "UNVERIFIED_CITY_CONNECTION",
+      "intercity_fare_paise": 1140900,
+      "modes": [
+        "BUS",
+        "FLIGHT"
+      ],
+      "stops": [
+        {
+          "origin": "bus:BLR:MADIWALA",
+          "destination": "bus:HYD:KPHB"
+        },
+        {
+          "origin": "air:HYD",
+          "destination": "air:DEL"
+        }
+      ],
+      "connection_feasibility": "UNVERIFIED",
+      "booking_guaranteed": false,
+      "local_transport_cost_included": false
+    },
+    "scope": "RETURNED_PROVIDER_INVENTORY_ONLY",
+    "optimality_guaranteed": false,
+    "local_transport_excluded": true
+  }
+}

@@ -39,8 +39,7 @@ def test_opt_in_expands_real_graph_plan_and_preserves_source(monkeypatch):
     assert {(q.origin,q.destination) for q in expanded.plan.queries} == {
         ('SBC','NDLS'),('YPR','NDLS')}
     assert len(expanded.source_queries)==len(expanded.plan.queries)==2
-    assert all(q.origin=='Bengaluru' and q.destination=='Delhi'
-               for q in expanded.source_queries)
+    assert all(q == source.queries[0] for q in expanded.source_queries)
     assert len(expanded.plan.queries)<=source.budget
 
 

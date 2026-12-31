@@ -6,6 +6,8 @@ not provide network timeouts. Do not enable unrestricted public live use.
 from dataclasses import dataclass
 from collections import deque
 from time import monotonic
+from contextlib import contextmanager
+from contextvars import ContextVar
 from .provider_query_planner import ProviderQuery
 
 
@@ -39,7 +41,8 @@ class GuardResult:
 
 
 class ProviderGuard:
-    def __init__(self, policies, *, enabled=False, clock=monotonic):
+    def __init__(self, policies, *, enabled=False, clock=monotonic,
+                 persistent_ledger=None, search_id=None, persistent_providers=None):
         if type(enabled) is not bool or not callable(clock):
             raise ValueError('Invalid guard configuration')
         if not isinstance(policies, dict) or not policies or any(
@@ -47,6 +50,23 @@ class ProviderGuard:
             for key, value in policies.items()
         ):
             raise ValueError('Provider policies required')
+        if (persistent_ledger is None) != (search_id is None):
+            raise ValueError('Ledger and search_id must be configured together')
+        if persistent_ledger is not None:
+            from .providers.persistent_budget import PersistentCreditLedger
+            if not isinstance(persistent_ledger, PersistentCreditLedger):
+                raise ValueError('PersistentCreditLedger required')
+            if not isinstance(search_id, str) or not search_id.strip():
+                raise ValueError('Nonempty search_id required')
+        if persistent_providers is not None:
+            if (persistent_ledger is None or not isinstance(persistent_providers, (set, frozenset))
+                    or not persistent_providers or not persistent_providers.issubset(policies)):
+                raise ValueError('Invalid persistent provider selection')
+        self.persistent_providers = (frozenset(persistent_providers) if persistent_providers is not None
+                                     else frozenset(policies))
+        self._request_search_id = ContextVar('routewise_search_' + str(id(self)), default=None)
+        self.persistent_ledger = persistent_ledger
+        self.search_id = search_id
         self.policies = dict(policies)
         self.enabled = enabled
         self.clock = clock
@@ -55,6 +75,16 @@ class ProviderGuard:
         self.failures = {name: 0 for name in policies}
         self.open_until = {name: 0.0 for name in policies}
         self.cache = {}
+
+    @contextmanager
+    def search_scope(self, search_id):
+        if not isinstance(search_id, str) or not search_id.strip():
+            raise ValueError('Nonempty search ID required')
+        token = self._request_search_id.set(search_id)
+        try:
+            yield self
+        finally:
+            self._request_search_id.reset(token)
 
     def run(self, provider, query, executor):
         if not self.enabled:
@@ -82,7 +112,11 @@ class ProviderGuard:
             raise GuardError('Session budget exhausted')
         if len(history) >= policy.max_calls_per_window:
             raise GuardError('Rate limit reached')
-        # Reserve before invoking the injected executor; failures count too.
+        # Persist the reservation after cache/rate checks but before execution.
+        # SQLite BEGIN IMMEDIATE makes this atomic across processes.
+        # Failed external calls still consume their reserved credit.
+        if self.persistent_ledger is not None and provider in self.persistent_providers:
+            self.persistent_ledger.reserve(self._request_search_id.get() or self.search_id, 1, provider=provider)
         history.append(now)
         self.total[provider] += 1
         try:

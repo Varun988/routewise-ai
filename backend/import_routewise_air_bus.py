@@ -10,6 +10,7 @@ import io
 import json
 import sqlite3
 import zipfile
+from routewise_import_safety import validate_gtfs_archive
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -91,9 +92,7 @@ def bus_import(db, feed, evidence, max_mb):
     if feed.get('sha256') and hashlib.sha256(raw).hexdigest().lower() != feed['sha256'].lower():
         raise ValueError(f'Checksum mismatch for {fid}')
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        for entry in z.infolist():
-            if entry.file_size > 200_000_000:
-                raise ValueError('Oversized uncompressed GTFS member')
+        validate_gtfs_archive(z)
         stops = list(gtfs_rows(z, 'stops.txt', ['stop_id', 'stop_name']))
         routes = list(gtfs_rows(z, 'routes.txt', ['route_id']))
         trips = list(gtfs_rows(z, 'trips.txt', ['route_id', 'service_id', 'trip_id']))

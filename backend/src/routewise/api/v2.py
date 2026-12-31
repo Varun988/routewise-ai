@@ -1,11 +1,12 @@
 from routewise.e2e_guard_audit import summarize_plan
-from routewise.city_level_recommendations import build_city_candidates
+from routewise.city_level_recommendations import build_preferred_city_candidates
 """Opt-in v2 HTTP adapter for existing RouteWise search; no new routing logic.
 
 The host app must configure app.state.routewise_v2 with V2Config. No live
 provider calls or default network are installed by this module.
 """
 from dataclasses import dataclass
+from uuid import uuid4
 from datetime import date, datetime
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -57,6 +58,19 @@ class V2Request(BaseModel):
     arrive_by: datetime | None = None
 
 
+def _safe_provider_failure_types(outcomes):
+    """Aggregate exception class names, never messages, raw payloads or credentials."""
+    import re
+    counts={}
+    for outcome in outcomes:
+        if getattr(outcome,'status',None)!='FAILED':
+            continue
+        name=getattr(outcome,'error_type',None)
+        if not isinstance(name,str) or re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,79}',name) is None:
+            name='UNKNOWN'
+        counts[name]=counts.get(name,0)+1
+    return dict(sorted(counts.items()))
+
 def _route_json(route):
     return {
         'total_fare_paise': route.total_fare_paise,
@@ -106,15 +120,16 @@ def search_v2(body: V2Request, request: Request):
                               arrive_by=body.arrive_by)
     try:
         from routewise.api.system_a_integration import search_with_system_a
-        topology, candidates, result = search_with_system_a(
-            config.edges, system_a_db=getattr(request.app.state, "routewise_system_a_db", None), origin=body.origin, destination=body.destination,
-            journey_date=body.departure_date, registry=config.registry,
-            guard=config.guard, preferences=prefs,
-            source=None, enable_source=False,
-            flight_search=config.flight_search, bus_search=config.bus_search,
-            rail_search=config.rail_search, allow_live_flights=config.allow_live_flights,
-            max_queries=config.max_queries, max_executions=config.max_executions,
-            max_results=body.max_results)
+        with config.guard.search_scope('v2-' + uuid4().hex):
+            topology, candidates, result = search_with_system_a(
+                config.edges, system_a_db=getattr(request.app.state, "routewise_system_a_db", None), origin=body.origin, destination=body.destination,
+                journey_date=body.departure_date, registry=config.registry,
+                guard=config.guard, preferences=prefs,
+                source=None, enable_source=False,
+                flight_search=config.flight_search, bus_search=config.bus_search,
+                rail_search=config.rail_search, allow_live_flights=config.allow_live_flights,
+                max_queries=config.max_queries, max_executions=config.max_executions,
+                max_results=body.max_results)
     except (LocationResolutionError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
@@ -137,12 +152,15 @@ def search_v2(body: V2Request, request: Request):
             'planned_modes': sorted({q.mode for q in result.plan.queries}),
             'successful_modes': sorted({o.query.mode for o in result.execution.outcomes if o.status == 'OK'}),
             'outcome_counts': {status: sum(o.status == status for o in result.execution.outcomes) for status in sorted({o.status for o in result.execution.outcomes})},
+            'failure_type_counts': _safe_provider_failure_types(result.execution.outcomes),
             'query_plan_safety': summarize_plan(result.plan),
             'inventory_modes': sorted({p.mode.value for p in result.execution.inventory}),
             'planned_without_inventory': sorted({q.mode for q in result.plan.queries} - {p.mode.value for p in result.execution.inventory}),
         },
-        'city_level_candidates': build_city_candidates(result.execution.inventory, config.registry, body.origin, body.destination, max_legs=body.max_transfers+1, max_results=body.max_results),
+        'city_level_candidates': build_preferred_city_candidates(result.execution.inventory, config.registry, body.origin, body.destination, preferences=prefs, max_results=body.max_results),
         'returned_count': len(result.routes),
+        'conditional_routes': list(result.conditional_routes),
+        'conditional_route_count': len(result.conditional_routes),
         'routes': [_route_json(r) for r in result.routes],
         'city_connection_candidates': list(result.city_connection_candidates),
         'city_connection_candidate_count': len(result.city_connection_candidates),
