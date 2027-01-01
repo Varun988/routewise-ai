@@ -15,6 +15,7 @@ class RouteWiseSettings(BaseSettings):
     routewise_live_flight_enabled: bool = False
     routewise_enable_kiwi: bool = False
     routewise_reviewed_bus_config: str | None = None
+    routewise_dynamic_bus_enabled: bool = False
     routewise_rail_api_key: SecretStr | None = None
     routewise_provider_ledger_db: str | None = None
     routewise_langgraph_enabled: bool = False

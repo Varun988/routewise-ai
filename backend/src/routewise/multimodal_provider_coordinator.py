@@ -36,6 +36,12 @@ def execute_multimodal_plan(plan: QueryPlan, guard: ProviderGuard, *,
         seen.add(key)
         if q.mode=='FLIGHT':
             provider='kiwi'
+            # No configured flight adapter and no explicit live authorization:
+            # unavailable is not a failed provider request or a spent credit.
+            if flight_search is None and not allow_live_flights:
+                skipped+=1
+                outcomes.append(QueryOutcome(q,'PROVIDER_UNAVAILABLE',provider))
+                continue
             if attempted >= max_executions:
                 skipped+=1
                 outcomes.append(QueryOutcome(q,'BUDGET_SKIPPED',provider))

@@ -31,13 +31,23 @@ class KiwiTests(unittest.TestCase):
         self.assertEqual(parse_mcp_response(wrapped(sample()))['currency'],'INR')
 
     def test_live_disabled(self):
-        import os
-        old = os.environ.pop('ROUTEWISE_LIVE_FLIGHT_ENABLED',None)
-        try:
+        # Force disabled even if a developer's .env opts in to live providers.
+        from unittest.mock import patch
+        with patch.dict('os.environ', {'ROUTEWISE_LIVE_FLIGHT_ENABLED':'0'}):
             with self.assertRaises(FlightLiveDisabled):
                 search_direct_flights(origin='BLR',destination='DEL',journey_date=D)
-        finally:
-            if old is not None: os.environ['ROUTEWISE_LIVE_FLIGHT_ENABLED']=old
+
+    def test_central_settings_gate_allows_mocked_transport(self):
+        # No external request. Verify that a settings-authorized call reaches transport.
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with patch('routewise.providers.kiwi_mcp.get_settings',
+                   return_value=SimpleNamespace(routewise_live_flight_enabled=True)):
+            with patch('routewise.providers.kiwi_mcp._curl_transport',
+                       side_effect=lambda body: wrapped(sample())) as transport:
+                offers=search_direct_flights(origin='BLR',destination='DEL',journey_date=D)
+        self.assertEqual(len(offers),1)
+        transport.assert_called_once()
 
     def test_injected_search(self):
         def transport(body):

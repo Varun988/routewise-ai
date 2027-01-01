@@ -1,405 +1,474 @@
 # RouteWise AI
 
-> **Project status:** Backend MVP under active development. Last documented checkpoint: **31 December 2026**. India-focused journey discovery and comparison, **not a booking or payment platform**.
+> **Status:** India-focused multimodal journey-discovery backend MVP under active development. **Checkpoint: 1 January 2027.** Booking, payment, ticket issuance, and guaranteed availability are **out of scope**.
 >
-> **Evidence convention:** **Verified** means a user-reported test or supplied output demonstrates the behavior. **Implemented / partially verified** means code or a component exists but its full production behavior has not been demonstrated. **Planned** means it is not complete. The repository itself was not independently audited when this README was assembled; reconcile module paths and environment variables with the current checkout.
+> **Evidence convention:** **Verified current** = terminal output/source supplied during this checkpoint; **Reported earlier** = older milestone output, not rerun here; **Implemented / unverified** = code exists but live end-to-end behavior is unproven; **Planned** = not complete. This is a synthesis of supplied source and outputs, not an independent full-repository audit.
 
-## 1. What RouteWise AI is
+## 1. Product and operating principles
 
-RouteWise AI helps travelers discover and compare practical journeys between Indian locations using **trains, buses, flights, and combinations of modes**. The aim is to find low-cost feasible alternatives without making users manually search every operator and intermediate city.
+RouteWise AI discovers and compares Indian journeys using trains, buses, flights, and combinations of modes. Users can select cheapest or fastest, journey date, permitted modes, fare/duration ceilings, transfer count, RAC, and unknown-availability policy. The goal is **feasible and transparent** travel alternatives, not an unsupported claim to have searched every operator.
 
-Example request:
+- Use a **reviewed transportation graph** to shortlist city paths and avoid exponential provider queries.
+- Resolve exact airport, railway station, and bus boarding/dropping IDs before trusting a leg.
+- Convert provider fares to **integer paise** and preserve timezone-aware departures, arrivals, and `observed_at`.
+- Build routes using deterministic schedule/transfer checks and preference-aware ranking.
+- Distinguish `UNCONFIRMED`, waitlist, RAC, conditional self-managed connections, and verified evidence.
+- Never invent unpriced local transfers, first/last-mile fares, or confirmed bookings.
+- Keep model/agent interpretation separate from deterministic planning, validation, and ranking.
 
-> Find the cheapest journey from Bengaluru to Delhi on 5 January 2027, using trains, buses, or flights. Avoid waitlisted tickets and keep travel under 48 hours.
+**Out of scope:** booking/payment, local transport APIs, guaranteed door-to-door cost, and exhaustive nationwide coverage. A 200 API response is not a ticket guarantee.
 
-The desired product:
+## 2. Architecture and exact V2 flow
 
-1. Interprets origin, destination, date, priorities, budgets, modes, and availability preferences.
-2. Finds promising direct and connecting paths using a transportation graph rather than exhaustively querying every city combination.
-3. Retrieves provider inventory under call budgets, caching, rate limits, and circuit breakers.
-4. Normalizes fares (integer **paise**), dates (timezone-aware), service identifiers, and exact terminal IDs.
-5. Builds and ranks route candidates, checks schedules and availability, and distinguishes **verified**, **unverified**, and **conditional self-managed** connections.
-6. Explains limitations and lets the traveler refine the search conversationally.
-
-**Explicit scope:** India only for now. Booking, payments, ticket issuance, and local transport APIs are out of scope. Local station/bus-stop/airport changes must not be silently treated as verified connections.
-
-## 2. Architecture
-
-A **modular monolithic backend**, not microservices:
+Modular monolith, **not microservices**:
 
 ```text
-React + TypeScript UI                         [planned integration]
-          |
-          v
-FastAPI HTTP API
-  |-- /api/v1/search-v2                    [tested live]
-  |-- /api/v1/agent/chat                   [tested offline]
-  |-- other search/research APIs           [exist; contract varies]
-          |
-          +--> Conversational agent layer
-          |      intent -> clarification -> search delegation
-          |      -> evidence-only explanation -> session refinement
-          |      [currently deterministic, not LangGraph/LLM]
-          |
-          +--> V2 route-search pipeline
-                 location registry / exact stop IDs
-                 transportation graph and bounded query planner
-                 multimodal provider coordinator
-                 guarded provider adapters
-                    |-- AbhiBus MCP (bus)
-                    |-- Kiwi MCP (flight)
-                    |-- railway HTTP/community integration
-                 inventory preview normalization
-                 route and conditional-connection construction
-                 preference-aware ranking / API serialization
-          |
-          +--> guard state / persistent credit ledger / caching
-
-Future: PostgreSQL for durable sessions and inventory, optional Redis
-for shared caching and coordination; LangGraph for stateful orchestration.
+React 18 + TypeScript + Vite frontend
+  -> FastAPI routewise.api.main:app
+      -> POST /api/v1/search-v2
+          -> api/v2.py: validate request + unique search_scope UUID
+          -> api/system_a_integration.py: reviewed path shortlist
+          -> provider_topology_discovery.py: optional edge source
+          -> candidate_discovery.py: bounded graph candidates
+          -> located_multimodal_pipeline.py: plan + exact stop resolution
+          -> multimodal_provider_coordinator.py: dedup + execution budget
+          -> provider_guard.py: rate/cache/circuit + ledger reservation
+          -> existing Kiwi / AbhiBus / rail adapters
+          -> canonicalize OptionPreview inventory
+          -> inventory_route_integration.py: routes, conditional options
+          -> API: warnings, coverage, route legs and verification flags
+      -> POST /api/v1/agent/chat: intent, clarification and refinement
+      -> research endpoints (see current OpenAPI)
+  -> SQLite provider credit ledger; optional inventory/session caches
 ```
 
-**Authority boundary:** LLMs or agents may interpret requests, select existing tools, and explain returned evidence. **Deterministic graph planning, provider responses, schedule validation, availability classification, and ranking remain authoritative.** An LLM must never invent a fare, train, seat, terminal, or booking guarantee.
+**Source-reviewed call chain:** `api/v2.py` wraps `search_with_system_a` in `config.guard.search_scope('v2-' + uuid4().hex)`. System A delegates to `search_with_topology_source`, which delegates to `search_discovered_located_network`, which calls `search_located_network`. The located pipeline sends `max_queries` to `plan_provider_queries` and `max_executions` to `execute_multimodal_plan`. The coordinator executes through the guard and validates normalized `OptionPreview` objects. The 1 January 2027 **flight-only** live test exercised this path successfully.
 
-### 2.1 Transportation graph vs. LangGraph
+**Transportation graph vs. LangGraph:** transportation graph is the route/query-planning data structure. LangGraph would be an agent workflow framework. A `ROUTEWISE_LANGGRAPH_ENABLED` setting alone does not prove an installed LangGraph workflow. Similarly, Groq/session settings exist, but their current runtime behavior requires separate audit; avoid repeating older categorical claims that no LLM or durable session code exists.
 
-These are different:
-
-- **Transportation graph:** Implemented path-discovery/query-planning mechanism for cities and transport modes. Used to constrain provider calls.
-- **LangGraph:** An agent workflow/state-machine framework. **Not implemented as of this checkpoint.** The initial agent module uses ordinary Python and FastAPI.
-
-### 2.2 Typical V2 request lifecycle
-
-1. `POST /api/v1/search-v2` accepts a validated travel request.
-2. System A integration and topology/located pipeline select candidate paths and planned provider queries.
-3. Multimodal coordinator executes authorized, bounded queries via guarded adapters.
-4. Provider output is canonicalized into `OptionPreview`-style inventory with stop IDs, times, fares, availability, provider, and observation time.
-5. Route builder constructs direct/feasible options and separately labels conditional self-managed connections.
-6. The API returns routes, conditional routes, coverage counters, warnings, and verification flags.
-
-A 200 response does **not** imply confirmed tickets, guaranteed cheapest fare, complete door-to-door cost, or a bookable itinerary.
-
-## 3. Technology and repository layout
-
-| Layer | Technology / state |
-|---|---|
-| Frontend | React + TypeScript planned; backend-first priority |
-| API | Python, FastAPI, Pydantic |
-| Routing | Python graph discovery, query planning, route construction |
-| Providers | AbhiBus MCP, Kiwi MCP, railway API adapters |
-| Agent prototype | Python intent parser, in-process sessions, FastAPI chat endpoint |
-| Persistent provider budgets | `PersistentCreditLedger` attached in tested live startup |
-| Database | SQLite/ledger components present; PostgreSQL/Redis future architecture |
-| Tests | pytest, FastAPI TestClient, offline fixtures, saved-live-response audit |
-| Development | GitHub Codespaces, Python virtual environment |
-
-Important known paths (not an exhaustive source tree):
+### Key files
 
 ```text
-routewise-ai/
-  backend/
-    src/routewise/
-      api/
-        main.py
-        v2.py
-        v2_config.py
-        system_a_integration.py
-        conversation_agents.py
-      conversation_agents.py
-      located_multimodal_pipeline.py
-      multimodal_provider_coordinator.py
-      option_previews.py
-      providers/
-        abhibus_mcp.py
-        guarded_kiwi.py
-        rail_http.py
-    data/external/multimodal_research/
-      v2_mixed_mode_candidate.json
-      v2_reviewed_bus.json
-    tests/
-      test_conversation_agents_offline.py
-      test_v2_fixture_e2e_offline.py
-      ...
-    routewise_v2_live_e2e.py
-    routewise_v2_live_e2e_result.json   # locally generated, may be untracked
-  routewise_v2_fixture_e2e.py
-  routewise_v2_live_quality_gate.py
-  routewise_all_agents_upgrade.py
+backend/src/routewise/
+  core/config.py
+  api/main.py
+  api/v2.py
+  api/v2_config.py
+  api/live_startup.py
+  api/system_a_integration.py
+  live_v2_binding.py            # NOT under api/
+  provider_topology_discovery.py
+  candidate_discovery.py
+  located_multimodal_pipeline.py
+  multimodal_provider_coordinator.py
+  provider_guard.py
+  provider_query_planner.py
+  location_pipeline_bridge.py
+  inventory_route_integration.py
+  inventory_cache_store.py
+  live_quote_adapters.py
+  bus_v2_binding.py
+  providers/kiwi_mcp.py
+  providers/guarded_kiwi.py
+  providers/abhibus_mcp.py
+  providers/rail_http.py
+  providers/persistent_budget.py
+  providers/live_budget_policy.py
+backend/tests/
+backend/routewise_v2_kiwi_flight_candidate.py  # top-level test helper
+backend/data/provider_ledger.sqlite           # local SQLite, not source code
+frontend/src/components/JourneyResults.tsx
 ```
 
-Some paths above are based on installed scripts and reported tests. Inspect the checkout before treating this as a complete inventory.
+## 3. Centralized configuration: `.env` and overrides
 
-## 4. Implemented functionality and verification
+### 3.1 How settings actually load
 
-### 4.1 Routing and planning
+`backend/src/routewise/core/config.py` defines `RouteWiseSettings(BaseSettings)` using `SettingsConfigDict(env_file=str(BACKEND / '.env'), extra='ignore')`. `BACKEND` resolves to the backend directory. **Process environment overrides `backend/.env`.** `get_settings()` deliberately creates a fresh settings instance per call to support monkeypatched tests. Pydantic validates numeric bounds and boolean values; API keys are `SecretStr`.
 
-| Capability | Status | Evidence / limitation |
+**Milestone 4B, verified:** `providers/kiwi_mcp.py` and `providers/guarded_kiwi.py` now check centralized `get_settings().routewise_live_flight_enabled` rather than raw `os.getenv`, eliminating a mismatch where `.env` enabled startup but the adapter could still reject calls. The installer modified only these existing modules and an existing Kiwi test, backed up the files, and ran **30 passing focused offline tests**. A separate import-path correction enabled **2 additional passing tests**. No network calls occurred during installation.
+
+### 3.2 Full observed settings reference
+
+The defaults below come from the supplied `core/config.py`, not from assumptions about production activation.
+
+| Environment variable | Default | Purpose / limitations |
 |---|---|---|
-| Transportation graph and candidate path discovery | **Implemented; offline tested** | Bounded candidate generation and query planning |
-| Mixed-mode graph | **Verified config** | Four reviewed/test edges: Bengaluru→Hyderabad BUS, Bengaluru→Delhi FLIGHT, Hyderabad→Delhi FLIGHT, Delhi→Ahmedabad TRAIN |
-| Query deduplication / caps | **Implemented; partially verified** | Live V2 startup: max 6 planned queries, max 6 executions; actual test planned and attempted 4 |
-| Inventory normalization | **Verified in live V2 flow** | 28 previews from live-provider-enabled test |
-| Direct route construction | **Verified in live V2 flow** | 10 direct flight routes returned |
-| Bus + flight conditional construction | **Verified in live V2 flow** | 4 Bengaluru→Hyderabad→Delhi options returned |
-| Terminal-aware connections | **Implemented; tested** | Exact bus and airport IDs retained; local transfer unknowns disclosed |
-| Preference-aware ranking | **Implemented; structurally tested** | Saved-response quality gate checked ascending fare for CHEAPEST |
-| Global optimality | **Not guaranteed** | Response explicitly reported `optimality_guaranteed=false` |
-| Nationwide graph coverage | **Incomplete** | Four-edge test graph is not a complete Indian transport network |
+| `ROUTEWISE_V2_CONFIG_PATH` | unset | Reviewed V2 network and registry JSON; required for meaningful V2 routes |
+| `ROUTEWISE_MULTI_TERMINAL_ENABLED` | false | Optional multiple-terminal behavior |
+| `ROUTEWISE_SYSTEM_A_DB` | unset | Optional reviewed System A DB; configured file must exist |
+| `ROUTEWISE_RESEARCH_GRAPH_DB` | unset | Nationwide research evidence, not provider inventory |
+| `ROUTEWISE_LIVE_RAIL_ENABLED` | false | Rail live opt-in; credential and ledger needed |
+| `ROUTEWISE_COMMUNITY_RAIL_DATASET` | unset | Optional absolute JSON dataset path; startup checks path/size |
+| `ROUTEWISE_LIVE_FLIGHT_ENABLED` | false | First Kiwi opt-in; checked by Kiwi adapter |
+| `ROUTEWISE_ENABLE_KIWI` | false | Second Kiwi opt-in; both must be true at startup |
+| `ROUTEWISE_REVIEWED_BUS_CONFIG` | unset | Curated bus selections and point mappings; nonempty value activates bus binding |
+| `ROUTEWISE_RAIL_API_KEY` | secret/unset | Rail credential; never log or commit |
+| `ROUTEWISE_PROVIDER_LEDGER_DB` | unset | Existing absolute SQLite path required for live providers |
+| `ROUTEWISE_LIVE_MAX_QUERIES` | 6 (1–20) | Maximum planned queries **per search** |
+| `ROUTEWISE_LIVE_MAX_EXECUTIONS` | 6 (1–20) | Maximum attempted provider executions **per search** |
+| `ROUTEWISE_GUARD_CALLS_PER_WINDOW` | 3 (1–100) | Process-local provider rate window |
+| `ROUTEWISE_GUARD_CALLS_PER_SESSION` | 6 (1–100) | Process-local guard-instance total |
+| `ROUTEWISE_BUS_MAX_QUOTES` | 2 (1–10) | Curated bus quotation cap |
+| `ROUTEWISE_RAIL_TIMEOUT_SECONDS` | 6 (1–60) | Rail HTTP timeout |
+| `ROUTEWISE_INVENTORY_CACHE_DB` | empty | Optional absolute SQLite normalized-inventory cache, **not ledger** |
+| `ROUTEWISE_INVENTORY_CACHE_TTL_SECONDS` | 60 (1–3600) | Inventory cache freshness seconds |
+| `ROUTEWISE_RAIL_CACHE_TTL_SECONDS` | 30 (1–3600) | Rail cache TTL seconds |
+| `ROUTEWISE_LEDGER_CALLS_PER_SEARCH` | 12 (1–100) | Persistent calls/search ceiling |
+| `ROUTEWISE_LEDGER_CREDITS_PER_SEARCH` | 12 (1–100) | Persistent credits/search ceiling |
+| `ROUTEWISE_LEDGER_CALLS_DAILY` | 60 (1–10000) | Persistent calls/day ceiling |
+| `ROUTEWISE_LEDGER_CREDITS_DAILY` | 60 (1–10000) | Persistent credits/day ceiling |
+| `ROUTEWISE_LEDGER_CALLS_MONTHLY` | 600 (1–100000) | Persistent calls/month ceiling |
+| `ROUTEWISE_LEDGER_CREDITS_MONTHLY` | 600 (1–100000) | Persistent credits/month ceiling |
+| `ROUTEWISE_LANGGRAPH_ENABLED` | false | Feature flag; does not prove workflow implementation |
+| `ROUTEWISE_GROQ_ENABLED` | false | Opt-in model integration; verify actual runtime path |
+| `GROQ_API_KEY` | secret/unset | Model credential; never print |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Configured model name; availability can change |
+| `ROUTEWISE_GROQ_TIMEOUT_SECONDS` | 20 (1–120) | Model timeout seconds |
+| `ROUTEWISE_GROQ_MAX_COMPLETION_TOKENS` | 300 (1–4096) | Completion cap, not full spending budget |
+| `ROUTEWISE_AGENT_RESEARCH_GRAPH_ENABLED` | false | Agent research evidence opt-in |
+| `ROUTEWISE_AGENT_SESSION_DB` | unset | Optional session database; current activation needs audit |
+| `ROUTEWISE_AGENT_SESSION_TTL_SECONDS` | 604800 (60–2592000) | Session TTL, default seven days |
 
-### 4.2 Providers
+`GuardPolicy` code defaults also include 60-second window, 120-second in-memory TTL, 3 failures to open a circuit, and 60-second cooldown. **Effective live calls/window and calls/session are passed from settings by `live_v2_binding.py`**, so do not mistake dataclass defaults for actual startup limits.
 
-| Provider | Current evidence | Outstanding |
-|---|---|---|
-| **AbhiBus MCP** | Adapter, reviewed stop mappings, live bus inventory and structured seat/fare quote observed; live bus leg appeared in conditional routes | Seat-specific quote vs. search fare, freshness, availability, budget behavior under repeated use |
-| **Kiwi MCP** | Adapter and live flight inventory; 10 direct flights and Hyderabad→Delhi legs appeared | Fare-product distinction, duplicates, revalidation, availability/bookability |
-| **Railway API** | Generic HTTP integration and live API responses; startup binding was `True` with rail enabled | No train leg in this Bengaluru→Delhi live output; train-bearing V2 journey remains unproven end-to-end |
+### 3.3 Safe `backend/.env.example` template
 
-The tested four-edge graph contains a railway edge **Delhi→Ahmedabad**, not a railway path contributing to **Bengaluru→Delhi**. No train in the result does **not** prove that no train existed or that the railway API failed. Railway investigation is deferred by agreement.
+This is a **template**, not a statement that an `.env.example` file currently exists. Keep real `.env` out of Git. Change machine-specific paths as necessary.
 
-### 4.3 Provider safeguards
+```dotenv
+# Reviewed local V2 graph (verify file exists)
+ROUTEWISE_V2_CONFIG_PATH=/workspaces/routewise-ai/backend/data/external/multimodal_research/v2_mixed_mode_candidate.json
+ROUTEWISE_MULTI_TERMINAL_ENABLED=false
+ROUTEWISE_SYSTEM_A_DB=
+ROUTEWISE_RESEARCH_GRAPH_DB=
 
-- `ProviderGuard` was **enabled** in the live startup.
-- `PersistentCreditLedger` was **attached**.
-- Persistent provider set reported: `bus`, `kiwi`.
-- Live startup limits: **6 planned queries**, **6 executions**.
-- Audited `GuardPolicy` defaults included **3 calls/60 seconds**, **120-second cache TTL**, **3 failures before circuit break**, **60-second cooldown**, **20 calls/session**. These are defaults, not proof of effective limits on every provider.
-- Live search: **4 planned, 4 attempted, 0 skipped, 0 failed**, no execution truncation.
+# Safe opt-in defaults
+ROUTEWISE_LIVE_FLIGHT_ENABLED=false
+ROUTEWISE_ENABLE_KIWI=false
+ROUTEWISE_LIVE_RAIL_ENABLED=false
+ROUTEWISE_REVIEWED_BUS_CONFIG=
+ROUTEWISE_COMMUNITY_RAIL_DATASET=
+ROUTEWISE_RAIL_API_KEY=
 
-**Still to verify:** remaining balances, ledger path and persistence across restarts, per-provider debit correctness, cache hits across sessions, concurrent callers, railway credit policy, and actual cost accounting. Do not interpret an attached ledger object as proof that all credit protections are production-safe.
+# Persistent accounting (the SQLite file must exist for live startup)
+ROUTEWISE_PROVIDER_LEDGER_DB=/workspaces/routewise-ai/backend/data/provider_ledger.sqlite
+ROUTEWISE_LIVE_MAX_QUERIES=6
+ROUTEWISE_LIVE_MAX_EXECUTIONS=6
+ROUTEWISE_GUARD_CALLS_PER_WINDOW=3
+ROUTEWISE_GUARD_CALLS_PER_SESSION=6
+ROUTEWISE_BUS_MAX_QUOTES=2
+ROUTEWISE_RAIL_TIMEOUT_SECONDS=6
+ROUTEWISE_LEDGER_CALLS_PER_SEARCH=12
+ROUTEWISE_LEDGER_CREDITS_PER_SEARCH=12
+ROUTEWISE_LEDGER_CALLS_DAILY=60
+ROUTEWISE_LEDGER_CREDITS_DAILY=60
+ROUTEWISE_LEDGER_CALLS_MONTHLY=600
+ROUTEWISE_LEDGER_CREDITS_MONTHLY=600
 
-### 4.4 Agent layer
+# Optional inventory cache, distinct from provider ledger
+ROUTEWISE_INVENTORY_CACHE_DB=
+ROUTEWISE_INVENTORY_CACHE_TTL_SECONDS=60
+ROUTEWISE_RAIL_CACHE_TTL_SECONDS=30
 
-The installed `routewise_all_agents_upgrade.py` created:
-
-- `routewise/conversation_agents.py`: deterministic intent parser, evidence-only explanation helper, in-process `Sessions` store.
-- `routewise/api/conversation_agents.py`: `POST /api/v1/agent/chat`; only delegates to V2 search when `execute_search=true`.
-- `tests/test_conversation_agents_offline.py`: focused parser/memory tests.
-- Backup of `api/main.py` at `api/main.py.pre_conversation_agents`.
-
-**Verified via HTTP:**
-
-1. `Bangalore to Delhi on 2027-01-05 cheapest no waitlist` produced `READY`, `searched=false`, Bengaluru/Delhi/date, `CHEAPEST`, and `allow_unknown_availability=false`.
-2. Follow-up in the same session, `Make it fastest under 24 hours`, retained origin, destination, date, and no-waitlist preference, changed priority to `FASTEST`, and set `max_duration_minutes=1440`.
-3. User reported all focused and full backend tests passed after installation; exact final test counts were not supplied.
-
-**Not yet implemented or proven:** LangGraph, actual LLM inference, general natural-language understanding, persistent session storage, provider-call execution through the agent HTTP path, semantic search-result reuse, authentication/authorization, distributed concurrency, and durable checkpoints. The agent names describe **logical roles**, not four independent autonomous LLMs.
-
-## 5. Live end-to-end evidence (5 January 2027 journey search)
-
-Request: Bengaluru → Delhi, `CHEAPEST`, TRAIN/BUS/FLIGHT enabled, max 2 transfers, `allow_rac=false`, `allow_unknown_availability=true`.
-
-```json
-{
-  "planned_queries": 4,
-  "attempted_queries": 4,
-  "skipped_queries": 0,
-  "failed_queries": 0,
-  "inventory_previews": 28,
-  "execution_truncated": false,
-  "optimality_guaranteed": false
-}
+# Agent/model options
+ROUTEWISE_LANGGRAPH_ENABLED=false
+ROUTEWISE_GROQ_ENABLED=false
+ROUTEWISE_AGENT_RESEARCH_GRAPH_ENABLED=false
+ROUTEWISE_AGENT_SESSION_DB=
+ROUTEWISE_AGENT_SESSION_TTL_SECONDS=604800
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-120b
+ROUTEWISE_GROQ_TIMEOUT_SECONDS=20
+ROUTEWISE_GROQ_MAX_COMPLETION_TOKENS=300
 ```
 
-Result: **HTTP 200, 10 standard routes, 4 conditional routes, 0 city candidates**. The standard routes shown were direct Kiwi flight offers. The conditional routes combined an AbhiBus leg from **bus:BLR:MADIWALA → bus:HYD:KPHB** and a Kiwi flight from **air:HYD → air:DEL**.
+**Secret and file hygiene:** Prefer Codespaces secrets or secure environment injection. Do not share `cat backend/.env` or commit secrets, ledger DB, inventory/session DBs, raw provider responses, or backup copies. Keep `.env.example` sanitized. A configured API key/flag does not prove provider readiness.
 
-Representative live returned offers (quoted at test time; **not bookable guarantees**):
-
-| Candidate | Reported fare | Duration | Status |
-|---|---:|---:|---|
-| Direct flight AI2758 BLR→DEL | ₹10,101 | 175 min | Schedule feasible; availability UNCONFIRMED; itinerary unverified |
-| Direct flight AI9833 BLR→DEL | ₹10,562 | 180 min | Schedule feasible; availability UNCONFIRMED; itinerary unverified |
-| Bus→flight via Hyderabad (AI2541) | ₹11,409 **known leg fares only** | 1,300 min | `CONDITIONAL_SELF_MANAGED`, schedule_feasible=false, unverified |
-| Bus→flight via Hyderabad (QP1205) | ₹13,328 **known leg fares only** | 1,460 min | `CONDITIONAL_SELF_MANAGED`, schedule_feasible=false, unverified |
-
-**Crucial:** the bus→flight totals exclude the unpriced Hyderabad KPHB→airport transfer; these must **not** be presented as complete comparable door-to-door fares or guaranteed feasible connections. `duration_minutes` reflects known intercity itinerary timing, not a verified local-transfer plan.
-
-The saved result quality gate reported **0 structural errors, 5 warnings**, with no additional provider calls:
-
-1. AI9833 has multiple quoted fares.
-2. AI9547 has multiple quoted fares.
-3. Global optimality is not guaranteed.
-4. `CITY_ACCESS_EGRESS_NOT_PRICED`.
-5. `UNVERIFIED_CITY_CONNECTION_CANDIDATES`.
-
-Multiple fares under the same flight number may be distinct departures, offers, or fare products; inspect times and offer IDs before deduplicating.
-
-## 6. Availability and connection semantics
-
-- `schedule_feasible=true` is **not** proof of ticket availability or booking.
-- `verified_itinerary=false` and `booking_guaranteed=false` must remain visible to consumers.
-- `UNCONFIRMED` is not `CONFIRMED`.
-- Waitlisted train inventory must not be offered as confirmed when the user rejects waitlist. RAC acceptance is a separate preference.
-- A bus terminal to airport transfer is **conditional self-managed** unless real time/cost evidence exists. Since local transport APIs are out of scope, keep unknown time/cost explicit.
-- Fare freshness should use `observed_at`; stale quotes require revalidation before any strong availability claim.
-- Search coverage and truncated/budget-limited execution must be disclosed; the optimizer cannot promise the globally cheapest route.
-
-## 7. Setup and developer commands
-
-Prerequisites: existing Codespaces checkout, activated Python virtualenv, backend dependencies installed, provider secrets configured only in secure environment settings. Do not commit secrets or live response files containing sensitive data.
-
-```bash
-cd /workspaces/routewise-ai/backend
-export PYTHONPATH="$PWD/src"
-
-# Focused agent tests
-pytest -q tests/test_conversation_agents_offline.py
-
-# Full backend regression suite
-pytest -q tests/
-```
-
-### 7.1 Offline agent HTTP smoke test (no provider calls)
-
-```bash
-cd /workspaces/routewise-ai/backend
-PYTHONPATH="$PWD/src" python - <<'PY'
-from fastapi.testclient import TestClient
-from routewise.api.main import app
-with TestClient(app) as client:
-    response = client.post('/api/v1/agent/chat', json={
-        'message': 'Bangalore to Delhi on 2027-01-05 cheapest no waitlist',
-        'execute_search': False,
-    })
-    assert response.status_code == 200, response.text
-    assert response.json()['status'] == 'READY'
-    assert response.json()['searched'] is False
-    print('PASS: agent HTTP intent extraction')
-PY
-```
-
-**Note:** RouteWise's application may expose `_IncludedRouter` objects without `.path`; do not validate endpoint availability solely with `[r.path for r in app.routes]`. Actual HTTP smoke tests worked.
-
-### 7.2 Saved live response quality gate (read-only)
+### 3.4 Safe effective-config check
 
 ```bash
 cd /workspaces/routewise-ai
-python routewise_v2_live_quality_gate.py backend/routewise_v2_live_e2e_result.json
+backend/.venv/bin/python - <<'PY'
+from pathlib import Path
+from routewise.core.config import get_settings
+s = get_settings()
+for name in ('routewise_enable_kiwi','routewise_live_flight_enabled',
+             'routewise_live_rail_enabled','routewise_live_max_queries',
+             'routewise_live_max_executions'):
+    print(name, getattr(s, name))
+path = s.routewise_provider_ledger_db
+print('ledger_configured', bool(path))
+print('ledger_exists', bool(path and Path(path).is_file()))
+print('bus_configured', bool(s.routewise_reviewed_bus_config))
+PY
 ```
 
-### 7.3 Live provider configuration (opt-in; may incur charges)
+**Verified preflight, 1 January 2027:** Kiwi disabled, live flights disabled, rail disabled, bus unconfigured, max queries 6, max executions 6, ledger configured and existing. The subsequent Kiwi acceptance used **temporary process overrides**, not permanent `.env` changes.
 
-The successful combined startup used these settings **in a one-shot process**:
+## 4. Live startup, guard, and provider semantics
+
+`api/live_startup.py` calls `configure_live_v2(app)` when a valid V2 config exists. No provider call occurs at startup. Kiwi activates only when **both** live-flight and Kiwi flags are true; live bus/flight require an existing **absolute** ledger path. The binding refuses to replace existing provider adapters. Rail additionally requires a credential and station mapping; bus requires reviewed `selections` and `point_mappings`. `live_v2_binding.py` creates a new `V2Config` with the existing guard, adapters, and configured caps.
+
+**Kiwi MCP:** Existing `providers/kiwi_mcp.py` performs one read-only `search-flight` request to `https://mcp.kiwi.com` using `curl` (30-second curl max, 35-second subprocess timeout, 2 MB response cap). It accepts structured MCP content, not untrusted text, validates Indian IATA codes and one-way nonstop segments, converts INR to integer paise, normalizes IST-aware timestamps, and labels offers `UNCONFIRMED`, `PROVIDER_QUOTE`, `verified=False`, `booking_guaranteed=False`. It does not book flights.
+
+**Guard execution:** `ProviderGuard` has opt-in authorization, sliding-window rate checks, guard-instance call caps, circuit breaker, in-memory cache, optional SQLite inventory cache and duplicate-query leases, and persistent ledger reservation. It serializes execution per guard instance. **Rate/session state is process-local, not a distributed rate limiter**. When an uncached request is authorized, the ledger reserves before the external call; failures can still consume a credit. Cached results may avoid a new reservation. Multi-process and production load behavior need separate tests.
+
+**Request isolation:** `api/v2.py` creates a new `v2-<uuid>` with `search_scope()` per HTTP search. The guard uses that context-specific ID for reservations, falling back to `v2-startup-fallback` only outside the request scope. Query/execution limits are **per request**, not a global one-call switch.
+
+## 5. Persistent credit ledger: configuration, schema, limits, evidence
+
+The existing `providers/persistent_budget.py` provides `PersistentCreditLedger`, a SQLite accounting mechanism with atomic reservations. This is **not** a billing system or a provider invoice. A reservation of `credits=1` is an internal budget unit, not a verified rupee charge. The ledger is **separate** from `SQLiteInventoryCache`; do not casually use the same database file for both.
+
+**Verified ledger path:** `/workspaces/routewise-ai/backend/data/provider_ledger.sqlite`.
+
+**Configured limits, previously initialized:** `(12, 12, 60, 60, 600, 600)` = calls/search, credits/search, calls/day, credits/day, calls/month, credits/month. Provider guard rate/window limits and V2 query/execution limits are additional layers, not replacements.
+
+### 5.1 Actual schema, verified read-only
+
+```text
+reservations
+  id INTEGER
+  search_id TEXT
+  provider TEXT
+  credits INTEGER
+  day TEXT
+  month TEXT
+```
+
+### 5.2 Actual live Kiwi reservation, verified 1 January 2027
+
+```text
+id        1
+search_id v2-77f4d85477b6453ca03a6a92a52007d3
+provider  kiwi
+credits   1
+day       2027-01-01
+month     2027-01
+```
+
+**This closes the single-call ledger acceptance:** the live Kiwi execution created one persisted reservation with its own request ID. It does not prove all daily/monthly budget exhaustion, cache hit, failed call, restart, or concurrency cases.
+
+### 5.3 Read-only ledger audit command
 
 ```bash
-cd /workspaces/routewise-ai/backend
-export ROUTEWISE_V2_CONFIG_PATH="$PWD/data/external/multimodal_research/v2_mixed_mode_candidate.json"
-export ROUTEWISE_REVIEWED_BUS_CONFIG="$PWD/data/external/multimodal_research/v2_reviewed_bus.json"
-export ROUTEWISE_LIVE_RAIL_ENABLED=1
-export ROUTEWISE_LIVE_FLIGHT_ENABLED=1
-export ROUTEWISE_ENABLE_KIWI=1
+cd /workspaces/routewise-ai
+backend/.venv/bin/python - <<'PY'
+import sqlite3
+from routewise.core.config import get_settings
+path = get_settings().routewise_provider_ledger_db
+assert path, 'Ledger not configured'
+con = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
+for row in con.execute('SELECT id, search_id, provider, credits, day, month FROM reservations ORDER BY id DESC LIMIT 10'):
+    print(row)
+print('Usage by provider/day:')
+for row in con.execute('SELECT provider, day, COUNT(*), SUM(credits) FROM reservations GROUP BY provider, day ORDER BY day DESC, provider'):
+    print(row)
+con.close()
+PY
 ```
 
-Do **not** treat these exports as a recommendation to keep paid providers globally enabled. Confirm balances, guard policy, query caps, and provider terms first. The one-shot live runner required `ROUTEWISE_CONFIRM_LIVE_E2E=YES` and can consume credits; do not rerun casually. For agent HTTP requests, `execute_search=false` is the safe default. The test graph and reviewed bus mappings are required for meaningful mixed-mode execution.
+Never delete or reset the ledger to recover credits. Provider failures may still be reserved. `attempted_queries` counts coordinator attempts, not guaranteed distinct billable HTTP connections.
 
-## 8. API contracts
+## 6. Verification and provider status
+
+### 6.1 Milestone 4B: centralized Kiwi configuration, **verified**
+
+- Existing Kiwi adapter and guarded bridge aligned with `get_settings()`.
+- Focused offline regression: **30 passed**.
+- Separate Kiwi candidate tests after adding `backend` to `PYTHONPATH`: **2 passed**.
+- Existing files backed up under `backend/milestone4b_kiwi_backup_*`.
+- No live calls during installer.
+- **32 tests across two runs** is not a claim that the full backend suite was rerun.
+
+### 6.2 Milestone 4C: controlled live Kiwi V2, **verified**
+
+**Request:** Bengaluru → Delhi, departure **20 January 2027**, `CHEAPEST`, `allowed_modes=["FLIGHT"]`, `max_transfers=0`, `max_results=5`, unknown availability allowed. Temporary localhost-only server on port 8001, live Kiwi flags on, rail/bus off, `max_queries=1`, `max_executions=1`, guard calls/session 1. Exactly **one deliberate** HTTP POST, with no automatic retry.
+
+| Live API evidence | Value |
+|---|---|
+| HTTP status | 200 |
+| Data mode | `UNVERIFIED_PROVIDER_PREVIEW` |
+| `complete` | true (pipeline completeness, **not** market completeness) |
+| Planned / attempted | 1 / 1 |
+| Skipped / failed | 0 / 0 |
+| Inventory previews | 11 |
+| Successful / inventory mode | FLIGHT |
+| Returned standard routes | 5 |
+| Cached queries | 0 |
+| Execution truncated | false |
+| Optimality guaranteed | false |
+| Warning | `CITY_ACCESS_EGRESS_NOT_PRICED` |
+| Ledger | 1 `kiwi` credit reserved under unique V2 search ID |
+
+Returned direct flight quotes at test time, **not bookable guarantees**:
+
+| Flight | Quoted fare | Duration | Exact stop IDs |
+|---|---:|---:|---|
+| AI2758 | ₹10,075 | 175 min | `air:BLR` → `air:DEL` |
+| QP1381 | ₹10,982 | 180 min | `air:BLR` → `air:DEL` |
+| QP1816 | ₹11,022 | 160 min | `air:BLR` → `air:DEL` |
+| QP1811 | ₹11,022 | 170 min | `air:BLR` → `air:DEL` |
+| QP1301 | ₹11,022 | 175 min | `air:BLR` → `air:DEL` |
+
+The API reports fares in paise, e.g. `1007500` = ₹10,075. **Verified chain:** Kiwi communication → normalized flight previews → existing V2 route construction → API response → persisted ledger reservation. This is stronger than synthetic/offline tests, but does not establish confirmed seats, global cheapest fare, all providers, or production reliability.
+
+**Interpretation note:** `provider_calls_made_by_audit=0` in `query_plan_safety` describes the *static audit* itself, not the live execution; the execution report shows one attempted provider query.
+
+### 6.3 AbhiBus, **earlier reported; current acceptance pending**
+
+Existing AbhiBus MCP, `live_quote_adapters.py`, `bus_v2_binding.py`, and reviewed bus selections/point mappings exist. Earlier user outputs reported real bus search, structured seat/fare quotation, and conditional Bengaluru → Hyderabad bus plus Hyderabad → Delhi flight results. **These were not rerun in the 1 January flight-only test**; the latest config preflight showed bus unconfigured. Search-level fare may differ from seat-specific quote. Verify exact boarding/dropping IDs, availability freshness, provider credits, and a single bus-only V2 acceptance before declaring the bus path complete.
+
+### 6.4 Railway, **partially verified; train-bearing V2 pending**
+
+Existing rail HTTP/request planner/ledger policy and optional community dataset exist. Earlier live responses included an NDLS→ADI `DESTINATION_NOT_IN_ROUTE` discrepancy while NDLS→SBIB returned availability. Root cause remains unproven; investigate when rail is prioritized. A four-edge reviewed graph previously contained Delhi→Ahmedabad TRAIN, not a useful Bengaluru→Delhi train path. Lack of train output in that scenario is not proof of provider outage.
+
+### 6.5 Earlier combined and synthetic results, **historical only**
+
+The prior README reported a combined 5 January 2027 search with 4 planned/attempted queries, 28 previews, 10 standard routes, and 4 conditional bus→flight options. This is **reported earlier**, not part of the new Kiwi-only acceptance. The bus-to-airport transfer at Hyderabad was unpriced, so conditional totals were only known leg fares. Synthetic train→bus→flight frontend demonstrations are useful UI evidence, **not live inventory**.
+
+## 7. Availability, connections, and completeness semantics
+
+- `schedule_feasible=true` is not `verified_itinerary=true` or `booking_guaranteed=true`.
+- `UNCONFIRMED` is not confirmed; waitlist and RAC are separate preferences.
+- Stop changes must use explicit transfer records or remain conditional self-managed.
+- First/last-mile and unpriced local transfer costs must not silently become zero.
+- Provider quote age comes from `observed_at`; stale offers need revalidation.
+- `CHEAPEST`/`FASTEST` rank returned candidates, not all services in India.
+- Deduplication should preserve distinct departure, fare product, and offer identity, not collapse all offers with the same flight number.
+- `complete=true` is internal pipeline status; `optimality_guaranteed=false` is honest coverage disclosure.
+
+## 8. Agent and frontend status
+
+**Agent:** `POST /api/v1/agent/chat` and intent/refinement were reported working earlier. Current settings expose Groq, session DB, and LangGraph flags; prior development also reportedly added agent/session/model-related modules. **Audit the actual current agent route, model client, session persistence, and startup flags before asserting either that these features are absent or that they are production-ready.** An LLM may interpret and explain but must not bypass V2's guard, deterministic validation, or credit budget. `execute_search=false` is the safe default for no-provider-call intent tests.
+
+**Frontend:** React/TypeScript/Vite UI exists, was previously built successfully, and displays V2 journey/agent components. Production authentication, live activation, accessibility, and current runtime behavior were **not revalidated** by the Kiwi-only terminal acceptance. Backend reliability remains the priority. Do not use old screenshots as evidence of current behavior without a fresh upload and explicit review.
+
+## 9. API contracts
 
 ### `POST /api/v1/search-v2`
 
-Known request fields: `origin`, `destination`, `departure_date`, `priority`, `allow_rac`, `max_transfers`, `max_results`, `max_fare_paise`, `max_duration_minutes`, `allowed_modes`, `allow_unknown_availability`, `arrive_by`. Use the installed Pydantic model as the final source of truth.
+Reviewed `V2Request` fields:
 
-```json
-{
-  "origin": "Bengaluru",
-  "destination": "Delhi",
-  "departure_date": "2027-01-05",
-  "priority": "CHEAPEST",
-  "allowed_modes": ["TRAIN", "BUS", "FLIGHT"],
-  "max_transfers": 2,
-  "max_results": 10,
-  "allow_rac": false,
-  "allow_unknown_availability": false
-}
-```
+| Field | Constraint |
+|---|---|
+| `origin`, `destination` | Required 1–120-character strings |
+| `departure_date` | Required ISO date |
+| `priority` | `CHEAPEST` or `FASTEST` |
+| `allowed_modes` | Optional nonempty list of `TRAIN`, `BUS`, `FLIGHT` |
+| `max_transfers` | 0–3; default 2 |
+| `max_results` | 1–10; default 10 |
+| `allow_rac` | Boolean, default false |
+| `allow_unknown_availability` | Boolean, default true |
+| `max_fare_paise` | Optional nonnegative integer |
+| `max_duration_minutes` | Optional positive integer |
+| `arrive_by` | Optional timezone-aware datetime |
 
-Responses may include `routes`, `conditional_routes`, `city_candidates`, `search_coverage`, and `warnings`.
+Response includes `routes`, `conditional_routes`, `search_coverage`, `provider_coverage`, warnings, city candidates/comparisons, and explicit `booking_guaranteed=false`, `live_verified=false`, `optimality_guaranteed=false`, `first_last_mile_included=false`. A 200 means processed, not booked.
 
 ### `POST /api/v1/agent/chat`
 
 ```json
-{
-  "message": "Bangalore to Delhi on 2027-01-05 cheapest no waitlist",
-  "execute_search": false
-}
+{"message":"Bangalore to Delhi on 2027-01-20 cheapest no waitlist","execute_search":false}
 ```
 
-Returns `session_id`, `status` (`NEEDS_INPUT`, `READY`, or `RESULTS`/`SEARCH_FAILED` if execution requested), structured `intent`, and `searched`. Follow-ups pass the `session_id`. Sessions are **process-local and lost on restart**. Current parser supports only limited city names and phrases. `execute_search=true` may trigger live provider calls through V2 and should not be exposed to unauthenticated public clients without further controls.
+Follow-up/session fields and current runtime semantics should be checked against installed OpenAPI and agent route source. `execute_search=true` may trigger guarded live V2 calls when providers are enabled.
 
-## 9. Known issues and deferred work
+## 10. Developer commands and test procedure
 
-| ID | Severity | Status | Issue / impact | Planned resolution |
-|---|---|---|---|---|
-| RAIL-DATA-001 | Medium | **Deferred by decision** | Train 12958 NDLS→ADI availability query returned `DESTINATION_NOT_IN_ROUTE` (HTTP 400), while NDLS→SBIB returned HTTP 200 with WAITLIST statuses. Provider discrepancy; root cause unproven. | Preserve evidence; revisit only when rail work is prioritized. |
-| ROUTE-001 | High | Open | Live results are schedule-feasible/unverified, not confirmed bookable itineraries. | Provider-level revalidation and explicit confidence/freshness contracts. |
-| ROUTE-002 | Medium | Open | Kiwi AI9833 and AI9547 appeared with different fares. | Compare timestamps, offer/fare product IDs before deduplication. |
-| ROUTE-003 | High | Open | Terminal access/egress and self-managed transfers have unknown time/cost. | Preserve conditional classification; no invented transfer estimates. |
-| ROUTE-004 | High | Open | Persistent ledger attachment verified, remaining balance/debit persistence/concurrency not fully audited. | Read-only ledger audit and multi-process safeguard tests. |
-| GRAPH-001 | High | Open | Current reviewed mixed-mode graph contains only four edges, limiting nationwide and rail coverage. | Expand with validated services/stops and bounded candidate search. |
-| AGENT-001 | High | Open | No LangGraph or real LLM integration. | Add configurable LLM structured output and LangGraph state machine. |
-| AGENT-002 | High | Open | Agent memory is in-process; no durable checkpoint/session storage. | SQLite/PostgreSQL session persistence, TTL, cleanup, privacy controls. |
-| AGENT-003 | High | Open | Agent-triggered live V2 execution not verified end to end. | Offline stub/ASGI test, then strictly budgeted opt-in live test. |
-| AGENT-004 | High | Open | Current parser has limited grammar, cities, dates, modes, and preference extraction. | Structured schema validation, clarifications, LLM fallback, adversarial tests. |
-| COST-001 | High | Open | Refinements preserve intent but do not prove reuse of cached search inventory; repeat calls could cost money. | Session-to-search result references, freshness-aware reuse, budget assertions. |
-| API-001 | Medium | Open | Long-running async search progress, durable job/session endpoints, revalidation contracts not fully demonstrated. | Implement/verify async job lifecycle, polling, cancellation, and revalidation. |
-| OPS-001 | Medium | Open | Starlette TestClient/httpx deprecation warnings. | Update compatible dependencies after regression verification; not a current blocker. |
-| SECURITY-001 | High | Open | Agent endpoint lacks demonstrated production authentication, quotas, and durable abuse protection. | Add auth, per-user budgets, request limits, audit logging, secret hygiene. |
-| FRONTEND-001 | Medium | Planned | React UI not yet integrated with production backend. | Start only after backend reliability milestones. |
+Start the ordinary backend:
 
-### What is intentionally *not* an issue to “fix” now
+```bash
+cd /workspaces/routewise-ai
+backend/.venv/bin/python -m uvicorn routewise.api.main:app \
+  --app-dir backend/src --host 0.0.0.0 --port 8000
+```
 
-- Booking and payment: explicitly out of scope.
-- Local transport API integration: explicitly out of scope; unknown transfers remain conditional.
-- No train returned for Bengaluru→Delhi in the four-edge graph: **not proof of railway outage**.
-- `optimality_guaranteed=false`: an honest coverage limitation, not necessarily a failed algorithm.
+For private local testing prefer `--host 127.0.0.1`. The previously inspected Vite proxy forwarded `/api` to `127.0.0.1:8000`. Confirm current frontend config before relying on it.
 
-## 10. Prioritized roadmap
+Run focused offline tests with corrected helper path and live flags forced off:
 
-### P0: Protect working backend and complete agent foundation
+```bash
+cd /workspaces/routewise-ai
+PYTHONPATH=backend:backend/src:backend/tests \
+ROUTEWISE_LIVE_FLIGHT_ENABLED=0 ROUTEWISE_ENABLE_KIWI=0 \
+ROUTEWISE_LIVE_RAIL_ENABLED=0 \
+backend/.venv/bin/python -m pytest -q \
+  backend/tests/test_kiwi_mcp_v099.py \
+  backend/tests/test_guarded_kiwi_v0105.py \
+  backend/tests/test_live_startup_optin.py \
+  backend/tests/test_live_v2_binding_v0130.py \
+  backend/tests/test_routewise_v2_kiwi_flight_candidate.py
+```
 
-1. Preserve passing full-suite tests and fixture-backed V2 regression.
-2. Add offline agent-to-V2 delegation test with mocked provider execution; ensure `execute_search=false` never calls providers.
-3. Audit persistent provider credits, caching, rate limits, and per-session budgets, including concurrent requests.
-4. Strengthen input schemas, error handling, access controls, and freshness/availability labels.
-5. Implement persistent conversation/search sessions and cache-aware refinement reuse.
+**Why `backend` on `PYTHONPATH`?** `test_routewise_v2_kiwi_flight_candidate.py` imports the top-level helper `backend/routewise_v2_kiwi_flight_candidate.py`. An earlier installer omitted this path, causing a pytest collection error and automatic rollback. After correction, those two tests passed.
 
-### P1: LangGraph + real LLM orchestration
+Full backend suite (not rerun in this checkpoint):
 
-1. Choose a configurable model adapter (e.g., Azure OpenAI/OpenAI-compatible), with structured Pydantic output and explicit cost ceilings.
-2. Build LangGraph nodes for **intent → clarification → plan → guarded search → deterministic validation → explanation**.
-3. Add checkpoints, session IDs, retries, cancellation, timeouts, and human-in-the-loop confirmation for expensive research.
-4. Keep provider API calls behind the existing guard and V2 engine; never allow unrestricted LLM-driven tool loops.
-5. Test with offline model stubs and synthetic inventory before any paid provider/LLM call.
+```bash
+cd /workspaces/routewise-ai
+PYTHONPATH=backend:backend/src:backend/tests \
+ROUTEWISE_LIVE_FLIGHT_ENABLED=0 ROUTEWISE_ENABLE_KIWI=0 \
+ROUTEWISE_LIVE_RAIL_ENABLED=0 \
+backend/.venv/bin/python -m pytest -q backend/tests
+```
 
-### P2: Product reliability and coverage
+### Historical controlled live Kiwi test, **do not rerun casually**
 
-1. Expand reviewed India transport graph and terminal registry; include train-bearing paths.
-2. Revalidate fares/availability and prevent incomplete conditional costs from outranking complete fares without disclosure.
-3. Implement async search progress, cancellation, result storage, and revalidation APIs.
-4. Add observability: provider failures, call/credit spend, cache hit rates, search latency, truncation, route quality.
-5. Test edge cases: overnight arrivals, timezone offsets, missed connections, RAC/waitlist, stale fares, duplicate offers, unavailable services.
+A temporary **localhost-only** FastAPI server was launched with process overrides, leaving `.env` unchanged:
 
-### P3: Frontend and deployment
+```bash
+cd /workspaces/routewise-ai
+env ROUTEWISE_ENABLE_KIWI=true ROUTEWISE_LIVE_FLIGHT_ENABLED=true \
+  ROUTEWISE_LIVE_RAIL_ENABLED=false ROUTEWISE_REVIEWED_BUS_CONFIG= \
+  ROUTEWISE_LIVE_MAX_QUERIES=1 ROUTEWISE_LIVE_MAX_EXECUTIONS=1 \
+  ROUTEWISE_GUARD_CALLS_PER_SESSION=1 \
+  backend/.venv/bin/python -m uvicorn routewise.api.main:app \
+  --app-dir backend/src --host 127.0.0.1 --port 8001
+```
 
-1. Connect React + TypeScript chat, journey cards, route details, filters, and warnings.
-2. Display exact stops, individual legs, quote freshness, conditional transfers, and incomplete fare labels.
-3. Add authenticated sessions, privacy/retention policies, deployment configuration, monitoring, and backups.
-4. Production-readiness gate: measured costs, provider contracts, security, integration tests, and reliability targets.
+One `POST http://127.0.0.1:8001/api/v1/search-v2` used:
 
-## 11. Acceptance criteria for a usable MVP
+```json
+{"origin":"Bengaluru","destination":"Delhi","departure_date":"2027-01-20","priority":"CHEAPEST","allowed_modes":["FLIGHT"],"max_transfers":0,"max_results":5,"allow_unknown_availability":true}
+```
 
-A search should be considered successful only when it can:
+The request used `curl --retry 0 --max-time 50` and the result was saved locally as `/tmp/routewise_kiwi_live_result.json`. Stop temporary server with Ctrl+C. **One query per request is not one query across all requests**; do not automatically retry after timeout, since a reservation may already have occurred. This acceptance has already succeeded and needs no repeat.
 
-- Interpret a supported travel request and ask for missing fields.
-- Plan bounded, nonredundant queries across allowed modes.
-- Return provider-sourced legs with exact stop IDs, timestamps, paise fares, and observation time.
-- Reject or clearly mark unavailable/unconfirmed and self-managed transfer options.
-- Compute complete fare/duration only where supported by evidence.
-- Rank according to the requested preference without claiming unproven global optimality.
-- Explain trade-offs and limitations, preserve preferences on refinement, and avoid unnecessary repeat provider calls.
-- Stay within persistent API/LLM budgets and recover safely from provider failure.
-- Pass offline regression, controlled live smoke, and security/operations checks.
+## 11. Known gaps and recommended order
 
-## 12. Documentation maintenance
+| ID | Priority | Current evidence | Next action |
+|---|---|---|---|
+| FLIGHT-001 | Closed for controlled V2 path | 1 live query, 11 previews, 5 routes, 1 persisted credit | Keep disabled by default; later test freshness/offer identity |
+| BUS-001 | P0 | Existing adapter and earlier live evidence; current bus-only V2 not rerun | Inspect `live_quote_adapters.py`, `bus_v2_binding.py`, reviewed JSON; single guarded bus test |
+| RAIL-001 | P1 | Existing rail API and policy; train-bearing V2 unproven | Controlled train route test, then revisit deferred provider discrepancy |
+| GRAPH-001 | P0 | Narrow reviewed graph, not nationwide | Expand curated edges and terminal registry with bounded planning |
+| ROUTE-001 | P0 | Unpriced self-managed transfers and first/last mile | Preserve conditional classification; add evidence-backed transfer handling |
+| ROUTE-002 | P1 | Unconfirmed fares and duplicate fare products | Revalidation, freshness and full offer identity |
+| LEDGER-001 | P1 | Single live reservation verified; concurrency not load-tested | Offline budget exhaustion, restart, multi-process and failure tests |
+| CACHE-001 | P1 | Optional inventory SQLite cache and leases exist | TTL/namespace/stale/cache-hit/concurrent-call tests |
+| CONFIG-001 | P1 | Kiwi `.env` mismatch fixed | Maintain sanitized `.env.example`, verify startup failure paths |
+| AGENT-001 | P1 | Agent implementation evolved; current Groq/LangGraph/session status unreviewed | Trace agent entrypoint and actual runtime modules; avoid duplicate agents |
+| AGENT-002 | P1 | Refinement and paid-query reuse not fully proven | Evidence/session reuse with TTL and budget tests |
+| SECURITY-001 | P0 before public access | Auth, per-user quotas, public abuse controls unproven | Auth, per-user budgets, logging, secret hygiene |
+| OPS-001 | P1 | Process-local rate limiter; persistent reservations | Multi-worker coordination, monitoring, cancellation, backups |
+| FRONTEND-001 | P2 | UI exists, earlier build succeeded | Complete backend acceptance, then production UI validation |
 
-This README records **reported implementation and observed outputs**, not an exhaustive code audit. Update it whenever a milestone is installed and tested. For each milestone, record: files changed, test commands and counts, live vs. offline evidence, API cost impact, remaining limitations, and rollback instructions. Keep credentials, access tokens, personal identifiers, and provider response secrets out of version control.
+### Roadmap
 
-**Next agreed direction:** finish the backend and add LangGraph plus real LLM orchestration without replacing the deterministic graph/routing engine or reopening the deferred railway discrepancy unnecessarily.
+1. **Next: AbhiBus V2 acceptance** using existing curated adapter, exact stop mappings, guard and ledger. Verify search-level vs. seat-specific fare and one authorized request.
+2. **Then: railway V2 acceptance** with at least one real train-bearing route and correct availability classification.
+3. **Then: mixed-mode live acceptance** with real legs, feasible transfers, explicit unpriced portions, and bounded credits.
+4. **Then: agent/runtime audit and completion**, including actual Groq, durable sessions, LangGraph status, and cache-aware refinements. Keep deterministic V2 authoritative.
+5. **Then: security/operations, graph coverage, frontend and deployment readiness.**
+
+## 12. Documentation and evidence log
+
+| Checkpoint | Verified or reported | Limitation |
+|---|---|---|
+| 31 Dec 2026 and earlier | Backend, provider and agent milestones; mixed-mode and synthetic tests | Earlier reported, not all rerun |
+| 1 Jan 2027, Milestone 4B | Central Kiwi config alignment; 30 offline tests + 2 helper-path tests passed | Focused only, no provider calls |
+| 1 Jan 2027, Milestone 4C | HTTP 200; 1 planned/attempted; 0 failed; 11 previews; 5 real flight routes | One BLR→DEL flight-only quote; unconfirmed availability |
+| 1 Jan 2027, ledger audit | SQLite `reservations` row for `kiwi`, 1 credit, unique V2 search ID | One reservation, not full concurrency/cost audit |
+
+Update this README after every milestone with **files changed, tests and counts, synthetic/offline/live evidence, provider-call and credit impact, limitations, and rollback instructions**. Do not commit secrets or local databases. **A live HTTP 200 is not production readiness, and a configured feature flag is not proof of a completed integration.**

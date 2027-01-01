@@ -148,5 +148,14 @@ def configure_live_v2(app):
         enable_kiwi=kiwi_on, max_calls_per_window=settings.routewise_guard_calls_per_window, max_calls_per_session=settings.routewise_guard_calls_per_session,
         persistent_ledger=persistent_ledger, persistent_providers=persist_modes if persist_modes else None,
         inventory_cache=inventory_cache)
+    if settings.routewise_dynamic_bus_enabled:
+        if not bus_path or not mappings or not bound.guard.persistent_ledger:
+            raise ValueError('Dynamic bus requires reviewed mappings and persistent ledger')
+        from dataclasses import replace as _replace
+        from routewise.dynamic_bus_discovery import make_dynamic_bus_search
+        from routewise.bus_v2_binding import with_validated_bus_search
+        dynamic = make_dynamic_bus_search(guard=bound.guard, point_mappings=mappings,
+                                          max_operations=3)
+        bound = with_validated_bus_search(_replace(bound, bus_search=None), dynamic, mappings)
     app.state.routewise_v2 = bound
     return True

@@ -1,0 +1,116 @@
+"""Strict, opt-in AbhiBus discovery. Provider text is untrusted."""
+import json
+from datetime import date
+from .providers.abhibus_mcp import search_buses, get_seat_layout, quote_seats
+from .providers.abhibus_quote import normalize_seat_quote
+from .provider_adapters import make_bus_search
+from .providers.budget import BudgetExceeded
+
+class DynamicBusError(ValueError):
+    pass
+
+def _json(response, kind):
+    if not isinstance(response, dict) or response.get('source') != 'ABHIBUS_MCP' or response.get('data_mode') != 'PROVIDER_TEXT_UNVERIFIED':
+        raise DynamicBusError('Unexpected MCP source')
+    text = response.get('text')
+    if not isinstance(text, str) or len(text.encode('utf-8')) > 100000:
+        raise DynamicBusError('Invalid provider text')
+    try:
+        obj = json.loads(text)
+    except (ValueError, TypeError) as exc:
+        raise DynamicBusError('Structured JSON required; live provider format not yet validated') from exc
+    if not isinstance(obj, dict) or obj.get('schema_version') != 1 or obj.get('kind') != kind:
+        raise DynamicBusError('Unsupported schema')
+    return obj
+
+def _text(obj, name, limit=256):
+    val = obj.get(name)
+    if not isinstance(val, str) or not 1 <= len(val) <= limit or val != val.strip():
+        raise DynamicBusError('Invalid ' + name)
+    return val
+
+def parse_search(response, *, origin, destination, journey_date, limit=1):
+    obj = _json(response, 'bus_search')
+    if (obj.get('origin'), obj.get('destination'), obj.get('date')) != (origin, destination, journey_date.isoformat()):
+        raise DynamicBusError('Search identity mismatch')
+    rows = obj.get('services')
+    if not isinstance(rows, list) or len(rows) > 100:
+        raise DynamicBusError('Invalid service list')
+    result = []
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise DynamicBusError('Invalid service')
+        ref = _text(row, 'bus_ref')
+        boards, drops = row.get('boarding_points'), row.get('dropping_points')
+        if ref in seen or not isinstance(boards, list) or not isinstance(drops, list) or not boards or not drops:
+            raise DynamicBusError('Ambiguous service')
+        if any(not isinstance(p, str) or not p.strip() or len(p) > 120 for p in boards + drops):
+            raise DynamicBusError('Invalid stop point')
+        seen.add(ref)
+        result.append((ref, tuple(boards), tuple(drops)))
+    return tuple(result[:limit])
+
+def parse_layout(response, *, bus_ref, limit=1):
+    obj = _json(response, 'seat_layout')
+    if obj.get('bus_ref') != bus_ref:
+        raise DynamicBusError('Bus reference mismatch')
+    rows = obj.get('seats')
+    if not isinstance(rows, list) or len(rows) > 300:
+        raise DynamicBusError('Invalid seat list')
+    seen = set()
+    available = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise DynamicBusError('Invalid seat')
+        seat = _text(row, 'seat_id', 16)
+        if seat in seen or type(row.get('available')) is not bool:
+            raise DynamicBusError('Ambiguous seat availability')
+        seen.add(seat)
+        if row['available']:
+            available.append(seat)
+    return tuple(sorted(available)[:limit])
+
+def make_dynamic_bus_search(*, guard, point_mappings, max_operations=3,
+                            search_call=search_buses, layout_call=get_seat_layout,
+                            quote_call=quote_seats):
+    if type(max_operations) is not int or not 1 <= max_operations <= 10:
+        raise ValueError('Invalid operation limit')
+    if guard.persistent_ledger is None or 'bus' not in guard.persistent_providers:
+        raise ValueError('Persistent bus guard required')
+    reviewed = {(city.casefold(), point.casefold()) for city, point in point_mappings}
+    if not reviewed:
+        raise ValueError('Reviewed point mapping required')
+    def lookup(*, origin, destination, journey_date):
+        if type(journey_date) is not date:
+            raise DynamicBusError('Date required')
+        search_id = guard._request_search_id.get() or guard.search_id
+        if not search_id:
+            raise DynamicBusError('Missing guarded search ID')
+        # ProviderGuard reserves search operation before entering this adapter.
+        used = 1
+        def additional(func, *args):
+            nonlocal used
+            if used >= max_operations:
+                raise BudgetExceeded('Bus MCP operation budget exhausted')
+            guard.persistent_ledger.reserve(search_id, 1, provider='bus')
+            used += 1
+            return func(*args)
+        response = search_call(origin, destination, journey_date)
+        candidates = parse_search(response, origin=origin, destination=destination, journey_date=journey_date)
+        quotes = []
+        for ref, boards, drops in candidates:
+            board = next((p for p in boards if (origin.casefold(), p.casefold()) in reviewed), None)
+            drop = next((p for p in drops if (destination.casefold(), p.casefold()) in reviewed), None)
+            if board is None or drop is None:
+                continue  # never infer a station or boarding point
+            layout = additional(layout_call, ref)
+            for seat in parse_layout(layout, bus_ref=ref):
+                response = additional(quote_call, ref, [seat], board, drop)
+                quote = normalize_seat_quote(response, expected_bus_ref=ref,
+                    expected_seat=seat, expected_boarding=board, expected_dropping=drop)
+                if quote.travel_date != journey_date:
+                    raise DynamicBusError('Quote date mismatch')
+                quotes.append(quote)
+        return tuple(quotes)
+    return make_bus_search(lookup)

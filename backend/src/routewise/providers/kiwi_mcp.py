@@ -1,3 +1,4 @@
+from routewise.core.config import get_settings
 """India-only Kiwi MCP read-only direct-flight adapter.
 
 Flight availability is NOT confirmed and no booking is attempted.
@@ -156,7 +157,7 @@ def search_direct_flights(*, origin, destination, journey_date, transport=None):
         raise KiwiError('Identical airports')
     if not isinstance(journey_date, date) or isinstance(journey_date, datetime):
         raise KiwiError('Date required')
-    if transport is None and os.getenv('ROUTEWISE_LIVE_FLIGHT_ENABLED') != '1':
+    if transport is None and not get_settings().routewise_live_flight_enabled:
         raise FlightLiveDisabled('Set ROUTEWISE_LIVE_FLIGHT_ENABLED=1 locally for a read-only search')
     body = json.dumps({'jsonrpc':'2.0','id':1,'method':'tools/call','params':{
         'name':'search-flight','arguments':{'flyFrom':origin,'flyTo':destination,

@@ -1,3 +1,4 @@
+from routewise.core.config import get_settings
 """Guarded read-only Kiwi search bridge. No bookings, no automatic live calls.
 
 This does not modify the existing Kiwi adapter. The caller owns a ProviderGuard
@@ -48,7 +49,7 @@ def guarded_flight_search(query: ProviderQuery, guard: ProviderGuard, *,
     if origin == destination:
         raise AirportResolutionError('Identical airports')
     if flight_search is None:
-        if allow_live is not True or os.getenv('ROUTEWISE_LIVE_FLIGHT_ENABLED') != '1':
+        if allow_live is not True or not get_settings().routewise_live_flight_enabled:
             raise GuardError('Live Kiwi search disabled')
         flight_search = search_direct_flights
     elif not callable(flight_search):

@@ -79,7 +79,10 @@ class MultiTests(unittest.TestCase):
 
     def test_live_disabled(self):
         r=execute_multimodal_plan(self.plan(self.flight),self.guard)
-        self.assertEqual(r.failed,1)
+        self.assertEqual(r.failed,0)
+        self.assertEqual(r.attempted,0)
+        self.assertEqual(r.skipped,1)
+        self.assertEqual(r.outcomes[0].status,'PROVIDER_UNAVAILABLE')
 
     def test_invalid_limit(self):
         with self.assertRaises(ValueError):

@@ -179,3 +179,34 @@ configure_live_v2(app)
 
 from routewise.api.conversation_agents import router as conversation_agent_router
 app.include_router(conversation_agent_router)
+
+
+# Explicit opt-in synthetic demonstration. Never registered by default.
+# This child app is isolated from production app.state.routewise_v2.
+import os as _routewise_demo_os
+if _routewise_demo_os.environ.get('ROUTEWISE_DEV_SYNTHETIC_DEMO') == '1':
+    from fastapi import Request as _DemoRequest
+    from routewise.api.v2 import V2Request as _DemoV2Request, search_v2 as _demo_existing_search
+    from routewise.fixtures import demo_v2_config as _demo_v2_config
+    _demo_app=FastAPI(title='RouteWise synthetic development demo')
+    _demo_app.state.routewise_v2=_demo_v2_config()
+
+    @_demo_app.post('/search-v2')
+    def _demo_search(body: _DemoV2Request, request: _DemoRequest):
+        if (body.origin.strip().casefold()!='delhi' or
+                body.destination.strip().casefold()!='bengaluru' or
+                body.departure_date.isoformat()!='2027-01-20'):
+            raise HTTPException(status_code=422,
+                detail='Synthetic demo supports only Delhi to Bengaluru on 2027-01-20')
+        response=_demo_existing_search(body,request)
+        response['data_mode']='SYNTHETIC'
+        response['live_verified']=False
+        response['booking_guaranteed']=False
+        response['synthetic_demo']=True
+        for route in response['routes']:
+            for leg in route['legs']:
+                leg['data_mode']='SYNTHETIC'
+                leg['provider']='SYNTHETIC_DEMO'
+        return response
+
+    app.mount('/api/v1/demo',_demo_app)
