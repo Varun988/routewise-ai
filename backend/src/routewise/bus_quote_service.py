@@ -1,7 +1,7 @@
 """One-shot structured AbhiBus quote preview; not booking or route eligibility."""
 from dataclasses import asdict
 from datetime import datetime, timezone
-import os
+from .core.config import get_settings
 from .providers.abhibus_mcp import quote_seats
 from .providers.abhibus_quote import normalize_seat_quote
 
@@ -11,7 +11,7 @@ class BusLiveDisabled(RuntimeError):
 
 def preview_bus_quote(*, bus_ref, seat, boarding_point, dropping_point, quote_func=None):
     injected = quote_func is not None
-    if not injected and os.getenv('ROUTEWISE_LIVE_BUS_ENABLED') != '1':
+    if not injected and not get_settings().routewise_live_bus_enabled:
         raise BusLiveDisabled('Live bus quote disabled; set ROUTEWISE_LIVE_BUS_ENABLED=1 for a local one-shot read-only call')
     if not isinstance(seat, str) or not seat.strip():
         raise ValueError('Seat required')

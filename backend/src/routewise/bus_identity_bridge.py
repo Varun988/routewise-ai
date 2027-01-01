@@ -14,7 +14,7 @@ class BusIdentityError(LocationResolutionError):
 
 
 def _key(value):
-    if not isinstance(value, str) or not value.strip() or len(value.strip()) > 120:
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > 256:
         raise BusIdentityError('Invalid bus point identity')
     return value.strip().casefold()
 

@@ -2,7 +2,7 @@
 Results are checked provider quotes, not booking guarantees.
 """
 from datetime import date
-import os
+from .core.config import get_settings
 from uuid import uuid4
 from .providers.rail_compare import compare_rail
 from .providers.rail_http import RailHttpClient,RailOperationProvider,station,token
@@ -12,16 +12,21 @@ from .providers.persistent_budget import PersistentCreditLedger
 class RailLiveDisabled(RuntimeError):pass
 
 def _planner():
-    if os.getenv('ROUTEWISE_LIVE_RAIL_ENABLED')!='1':
+    settings = get_settings()
+    if not settings.routewise_live_rail_enabled:
         raise RailLiveDisabled('Live railway search disabled')
-    path=os.getenv('ROUTEWISE_PROVIDER_LEDGER_DB')
-    if not path:raise RailLiveDisabled('Persistent provider ledger path required')
-    if not os.getenv('ROUTEWISE_RAIL_API_KEY'):
+    path = settings.routewise_provider_ledger_db
+    if not path:
+        raise RailLiveDisabled('Persistent provider ledger path required')
+    if not settings.routewise_rail_api_key:
         raise RailLiveDisabled('Railway credential unavailable')
     from .providers.live_budget_policy import make_live_rail_ledger
-    ledger=make_live_rail_ledger(path)
-    client=RailHttpClient(enabled=True,timeout_seconds=6)
-    return RequestPlanner({'train':RailOperationProvider(client)},ledger,ttl_seconds=30)
+    ledger = make_live_rail_ledger(path)
+    client = RailHttpClient(enabled=True,
+        api_key=settings.routewise_rail_api_key.get_secret_value(),
+        timeout_seconds=settings.routewise_rail_timeout_seconds)
+    return RequestPlanner({'train': RailOperationProvider(client)}, ledger,
+        ttl_seconds=settings.routewise_rail_cache_ttl_seconds)
 
 def run_rail_mvp(*,origin,destination,travel_date,travel_class='3A',quota='GN',
                  allow_rac=False,max_candidates=2,planner=None,cancellation_now=None):

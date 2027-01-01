@@ -3,7 +3,7 @@
 This does not enable or call providers. The caller must inject the returned
 ProviderGuard into the existing coordinator and configure adapters separately.
 """
-import os
+from .core.config import get_settings
 from pathlib import Path
 from .provider_guard import ProviderGuard, GuardPolicy
 from .providers.persistent_budget import PersistentCreditLedger
@@ -12,7 +12,7 @@ from .providers.persistent_budget import PersistentCreditLedger
 def make_persistent_live_guard(*, ledger_path, search_id, enabled=False,
                                max_calls_per_search=12, max_calls_daily=60,
                                max_calls_monthly=600):
-    if enabled is not True or os.getenv('ROUTEWISE_LIVE_ENABLED') != '1':
+    if enabled is not True or not get_settings().routewise_live_enabled:
         raise ValueError('Explicit live opt-in required')
     path=Path(ledger_path)
     if not path.is_absolute() or not path.is_file():

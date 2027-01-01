@@ -33,7 +33,8 @@ def load_v2_config(path):
         raise V2ConfigurationError('Missing or oversized v2 configuration')
     try:
         data = json.loads(file.read_text(encoding='utf-8'))
-        if not isinstance(data, dict) or (set(data) != {'version','stops','edges','transfers'} and not (get_settings().routewise_multi_terminal_enabled and set(data) == {'version','stops','edges','transfers','aliases'})):
+        multi_terminal_enabled = get_settings().routewise_multi_terminal_enabled
+        if not isinstance(data, dict) or (set(data) != {'version','stops','edges','transfers'} and not (multi_terminal_enabled and set(data) == {'version','stops','edges','transfers','aliases'})):
             raise V2ConfigurationError('Invalid v2 configuration fields')
         stops = tuple(Stop(**row) for row in _records(data,'stops',10000))
         edges = tuple(NetworkEdge(**row) for row in _records(data,'edges',10000))
@@ -43,7 +44,7 @@ def load_v2_config(path):
         for edge in edges:
             if edge.origin.strip().casefold() not in cities or edge.destination.strip().casefold() not in cities:
                 raise V2ConfigurationError('Edge references unknown city')
-            if get_settings().routewise_multi_terminal_enabled:
+            if multi_terminal_enabled:
                 registry.candidates(edge.origin,edge.mode.strip().upper())
                 registry.candidates(edge.destination,edge.mode.strip().upper())
             else:

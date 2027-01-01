@@ -11,6 +11,10 @@ class RouteWiseSettings(BaseSettings):
     routewise_system_a_db: str | None = None
     routewise_research_graph_db: str | None = None
     routewise_live_rail_enabled: bool = False
+    routewise_live_bus_enabled: bool = False
+    routewise_live_enabled: bool = False
+    routewise_dev_synthetic_demo: bool = False
+    routewise_graph_db: str | None = None
     routewise_community_rail_dataset: str | None = None
     routewise_live_flight_enabled: bool = False
     routewise_enable_kiwi: bool = False

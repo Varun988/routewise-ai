@@ -183,8 +183,8 @@ app.include_router(conversation_agent_router)
 
 # Explicit opt-in synthetic demonstration. Never registered by default.
 # This child app is isolated from production app.state.routewise_v2.
-import os as _routewise_demo_os
-if _routewise_demo_os.environ.get('ROUTEWISE_DEV_SYNTHETIC_DEMO') == '1':
+from routewise.core.config import get_settings as _routewise_demo_settings
+if _routewise_demo_settings().routewise_dev_synthetic_demo:
     from fastapi import Request as _DemoRequest
     from routewise.api.v2 import V2Request as _DemoV2Request, search_v2 as _demo_existing_search
     from routewise.fixtures import demo_v2_config as _demo_v2_config

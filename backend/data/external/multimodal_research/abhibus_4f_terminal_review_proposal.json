@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "status": "PENDING_HUMAN_LOCATION_REVIEW",
+  "source": "ABHIBUS_MCP_SEAT_LAYOUT_PROVIDER_TEXT_UNVERIFIED",
+  "journey": {
+    "origin": "Bengaluru",
+    "destination": "Hyderabad",
+    "date": "2027-01-05"
+  },
+  "caution": "Proposed new stop IDs are NOT verified physical identities. No existing IDs may be aliased or overwritten without review.",
+  "proposed_points": [
+    {
+      "city": "Bengaluru",
+      "mode": "BUS",
+      "point": "Madiwala (In front of Bharath Petroleum/Police station (Law & Order Madiwala Police Station), Madiwala (Near Bharat Petrol Station towards Silk Board))",
+      "provider_label": "Madiwala",
+      "provider_address": "In front of Bharath Petroleum/Police station (Law & Order Madiwala Police Station), Madiwala (Near Bharat Petrol Station towards Silk Board)",
+      "provider_time": "5:30 PM",
+      "proposed_stop_id": "bus:BLR:MADIWALA_BP",
+      "review_status": "UNREVIEWED",
+      "review_questions": [
+        "Confirm exact physical boarding point and access side.",
+        "Determine whether it is distinct from existing bus:BLR:MADIWALA.",
+        "Confirm approved registry stop ID and provider code."
+      ]
+    },
+    {
+      "city": "Hyderabad",
+      "mode": "BUS",
+      "point": "KPHB Colony Metro Station (Near Remedy Hospital, FOOT OVER BRIDGE , Towards JNTU)",
+      "provider_label": "KPHB Colony Metro Station",
+      "provider_address": "Near Remedy Hospital, FOOT OVER BRIDGE , Towards JNTU",
+      "provider_time": "6:35 AM",
+      "proposed_stop_id": "bus:HYD:KPHB_COLONY_METRO",
+      "review_status": "UNREVIEWED",
+      "review_questions": [
+        "Confirm exact physical dropping point and direction.",
+        "Determine whether it is distinct from existing bus:HYD:KPHB.",
+        "Confirm approved registry stop ID and provider code."
+      ]
+    }
+  ],
+  "activation_allowed": false
+}

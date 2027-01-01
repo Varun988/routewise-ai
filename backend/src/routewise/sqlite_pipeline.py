@@ -1,5 +1,5 @@
 """Read-only SQLite-backed bounded search. Synthetic snapshots only."""
-import os
+from .core.config import get_settings
 import sqlite3
 from contextlib import closing
 from datetime import date,datetime
@@ -9,7 +9,9 @@ from .terminal_planner import Service,Transfer,TERMINALS
 from .scalable_search import TransportGraph,SearchLimits,search
 DEFAULT_DB=Path(__file__).resolve().parents[2]/'data'/'routewise_graph.sqlite'
 
-def database_path():return Path(os.getenv('ROUTEWISE_GRAPH_DB',str(DEFAULT_DB)))
+def database_path():
+    value = get_settings().routewise_graph_db
+    return Path(value) if value else DEFAULT_DB
 
 def initialize(path=None,day=date(2027,1,5)):
     path=Path(path or database_path());path.parent.mkdir(parents=True,exist_ok=True)

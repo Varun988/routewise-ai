@@ -18,8 +18,8 @@ class ResolvedQueryPlan:
 
 def resolve_query_plan(plan, registry):
     """Fail before provider calls; opt-in bounded reviewed terminal expansion."""
-    import os
-    if os.getenv('ROUTEWISE_MULTI_TERMINAL_ENABLED') == '1':
+    from .core.config import get_settings
+    if get_settings().routewise_multi_terminal_enabled:
         from .multi_terminal_resolution import expand_reviewed_terminal_queries
         return expand_reviewed_terminal_queries(plan, registry)
     if not isinstance(plan, QueryPlan) or not isinstance(registry, LocationRegistry):
