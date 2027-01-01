@@ -20,6 +20,12 @@ class SQLiteSessions:
                        'session_id TEXT PRIMARY KEY, intent_json TEXT NOT NULL, '
                        'expires_at TEXT NOT NULL, updated_at TEXT NOT NULL)')
             db.execute('CREATE INDEX IF NOT EXISTS agent_sessions_expiry ON agent_sessions(expires_at)')
+            db.execute('CREATE TABLE IF NOT EXISTS agent_search_evidence ('
+                       'session_id TEXT PRIMARY KEY, intent_hash TEXT NOT NULL, '
+                       'evidence_json TEXT NOT NULL, created_at TEXT NOT NULL, '
+                       'expires_at TEXT NOT NULL, '
+                       'FOREIGN KEY(session_id) REFERENCES agent_sessions(session_id))')
+            db.execute('CREATE INDEX IF NOT EXISTS agent_evidence_expiry ON agent_search_evidence(expires_at)')
             db.commit()
 
     def _now(self):
@@ -58,8 +64,116 @@ class SQLiteSessions:
             db.commit()
         return key
 
+    def save_evidence(self, key, intent, result, *, ttl_seconds=1800):
+        """Persist a sanitized latest-search snapshot for an existing session."""
+        if type(ttl_seconds) is not int or not 60 <= ttl_seconds <= 3600:
+            raise ValueError('Invalid evidence TTL')
+        if not self.exists(key):
+            raise ValueError('Unknown or expired session')
+        identity=_evidence_intent_hash(intent)
+        data=json.dumps(_evidence_snapshot(result),sort_keys=True,separators=(',',':'),allow_nan=False)
+        if len(data.encode('utf-8'))>65536:
+            raise ValueError('Evidence exceeds 64 KB limit')
+        now=self._now()
+        expiry=(now+timedelta(seconds=ttl_seconds)).isoformat()
+        with closing(sqlite3.connect(self.path,timeout=15)) as db:
+            db.execute('BEGIN IMMEDIATE')
+            # Recheck within transaction to avoid storing against expired sessions.
+            valid=db.execute('SELECT 1 FROM agent_sessions WHERE session_id=? AND expires_at>?',
+                             (key,now.isoformat())).fetchone()
+            if not valid:
+                raise ValueError('Unknown or expired session')
+            db.execute('INSERT INTO agent_search_evidence '
+                       '(session_id,intent_hash,evidence_json,created_at,expires_at) '
+                       'VALUES(?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET '
+                       'intent_hash=excluded.intent_hash,evidence_json=excluded.evidence_json,'
+                       'created_at=excluded.created_at,expires_at=excluded.expires_at',
+                       (key,identity,data,now.isoformat(),expiry))
+            db.commit()
+
+    def read_evidence(self, key, intent):
+        """Return evidence only for an unexpired session and matching search intent."""
+        if not self.exists(key):return None
+        identity=_evidence_intent_hash(intent)
+        with closing(sqlite3.connect(self.path,timeout=15)) as db:
+            row=db.execute('SELECT evidence_json FROM agent_search_evidence '
+                           'WHERE session_id=? AND intent_hash=? AND expires_at>?',
+                           (key,identity,self._now().isoformat())).fetchone()
+        return json.loads(row[0]) if row else None
+
     def cleanup(self):
         with closing(sqlite3.connect(self.path,timeout=15)) as db:
+            db.execute('DELETE FROM agent_search_evidence WHERE expires_at<=? OR session_id IN '
+                       '(SELECT session_id FROM agent_sessions WHERE expires_at<=?)',
+                       (self._now().isoformat(),self._now().isoformat()))
             cur=db.execute('DELETE FROM agent_sessions WHERE expires_at<=?',(self._now().isoformat(),))
             db.commit()
             return cur.rowcount
+
+
+# ROUTEWISE_EVIDENCE_B1
+def _evidence_intent_hash(intent):
+    import hashlib
+    if not isinstance(intent, dict):
+        raise ValueError('Evidence intent must be a dictionary')
+    encoded=json.dumps(intent,sort_keys=True,separators=(',',':'),allow_nan=False).encode('utf-8')
+    return hashlib.sha256(encoded).hexdigest()
+
+def _evidence_safe_str(value, limit=120):
+    return value if isinstance(value,str) and 0 < len(value) <= limit and all(ord(c) >= 32 for c in value) else None
+
+def _evidence_snapshot(result):
+    """Allowlist V2 facts; never store full/raw provider payloads."""
+    if not isinstance(result,dict):
+        raise ValueError('Evidence result must be an object')
+    output={'routes':[], 'conditional_route_count':0, 'rail_discovery':[],
+            'warnings':[], 'search_coverage':{}, 'provider_coverage':{}}
+    for route in (result.get('routes') if isinstance(result.get('routes'),list) else [])[:10]:
+        if not isinstance(route,dict):continue
+        row={}
+        for key in ('total_fare_paise','duration_minutes','transfers'):
+            value=route.get(key)
+            if type(value) is int and value >= 0:row[key]=value
+        legs=[]
+        for leg in (route.get('legs') if isinstance(route.get('legs'),list) else [])[:4]:
+            if not isinstance(leg,dict):continue
+            entry={}
+            for key in ('mode','provider','service_id','origin_stop','destination_stop',
+                        'departure','arrival','availability','data_mode','observed_at'):
+                value=_evidence_safe_str(leg.get(key))
+                if value is not None:entry[key]=value
+            if type(leg.get('fare_paise')) is int and leg['fare_paise']>=0:
+                entry['fare_paise']=leg['fare_paise']
+            legs.append(entry)
+        row['legs']=legs
+        output['routes'].append(row)
+    conditional=result.get('conditional_routes')
+    if isinstance(conditional,list):output['conditional_route_count']=len(conditional)
+    for record in (result.get('rail_discovery') if isinstance(result.get('rail_discovery'),list) else [])[:30]:
+        if not isinstance(record,dict) or record.get('kind')!='TRAIN':continue
+        number=_evidence_safe_str(record.get('train_number'),5)
+        if number is None or not (len(number)==5 and number.isascii() and number.isdigit()):continue
+        row={'kind':'TRAIN','train_number':number}
+        for key in ('availability_category','availability_status','availability_exclusion','rejection_reason'):
+            value=_evidence_safe_str(record.get(key),80)
+            if value is not None:row[key]=value
+        for key in ('availability_cached','availability_eligible'):
+            if type(record.get(key)) is bool:row[key]=record[key]
+        output['rail_discovery'].append(row)
+    warnings=result.get('warnings')
+    if isinstance(warnings,list):
+        output['warnings']=[x for x in warnings[:30] if _evidence_safe_str(x,80) is not None]
+    coverage=result.get('search_coverage')
+    if isinstance(coverage,dict):
+        for key in ('planned_queries','attempted_queries','skipped_queries','failed_queries',
+                    'inventory_previews','cached_provider_queries'):
+            if type(coverage.get(key)) is int and coverage[key]>=0:
+                output['search_coverage'][key]=coverage[key]
+    provider=result.get('provider_coverage')
+    if isinstance(provider,dict) and isinstance(provider.get('outcome_counts'),dict):
+        counts={}
+        for key in ('OK','FAILED','NO_ELIGIBLE_INVENTORY','SKIPPED'):
+            val=provider['outcome_counts'].get(key)
+            if type(val) is int and val>=0:counts[key]=val
+        output['provider_coverage']['outcome_counts']=counts
+    return output

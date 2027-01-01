@@ -176,3 +176,84 @@ def test_groq_stub_invalid_output_falls_back_in_unified_graph(monkeypatch):
     assert state['status'] == 'READY'
     assert state['intent_source'] == 'DETERMINISTIC_FALLBACK'
     assert not state['searched']
+
+
+# ROUTEWISE_AGENT_EVIDENCE_EXPLANATION_PHASE_A
+def test_explain_waitlisted_train_without_inventing_route():
+    from routewise.conversation_agents import explain
+    result = {
+        'routes': [], 'conditional_routes': [],
+        'rail_discovery': [{'kind':'TRAIN','train_number':'12958',
+            'availability_category':'WAITLIST','availability_status':'GNWL214/WL112',
+            'availability_exclusion':'WAITLIST','availability_eligible':False,
+            'availability_cached':False}],
+        'provider_coverage':{'outcome_counts':{'NO_ELIGIBLE_INVENTORY':1}},
+        'warnings':['NO_FEASIBLE_ROUTES','CITY_ACCESS_EGRESS_NOT_PRICED']}
+    text = explain(result)
+    assert '12958' in text and 'GNWL214/WL112' in text
+    assert 'waitlisted' in text and 'no eligible inventory' in text
+    assert '0 standard route(s)' in text and 'not guaranteed' in text
+
+def test_explain_real_v2_duration_and_exact_legs():
+    from routewise.conversation_agents import explain
+    result = {'routes':[{'total_fare_paise':170000,'duration_minutes':185,
+        'legs':[{'mode':'TRAIN','service_id':'12958',
+                 'origin_stop':'rail:NDLS','destination_stop':'rail:SBIB'}],
+        'local_transfers':[]}], 'conditional_routes':[]}
+    text = explain(result)
+    assert 'INR 1,700.00' in text and '3h 5m' in text
+    assert 'rail:NDLS to rail:SBIB' in text
+
+def test_explain_failed_provider_is_not_no_inventory():
+    from routewise.conversation_agents import explain
+    text = explain({'routes': [], 'provider_coverage':{'outcome_counts':{'FAILED':1}},
+                    'warnings':['PROVIDER_QUERY_FAILED']})
+    assert '1 provider query result(s) failed' in text
+    assert 'no eligible inventory' not in text
+
+
+# ROUTEWISE_EVIDENCE_B2
+def test_b2_question_reads_sqlite_without_provider_call(monkeypatch):
+    with TemporaryDirectory() as tmp:
+        monkeypatch.setattr(agent_api,'sessions',_sessions(Path(tmp)/'s.sqlite'))
+        calls=[]
+        app=FastAPI()
+        @app.post('/api/v1/search-v2')
+        def stub(intent:dict):
+            calls.append(intent)
+            return {'routes':[{'total_fare_paise':120000,'duration_minutes':180}],
+                    'rail_discovery':[{'kind':'TRAIN','train_number':'12958',
+                         'availability_category':'WAITLIST','availability_exclusion':'WAITLIST'}],
+                    'provider_coverage':{'outcome_counts':{'NO_ELIGIBLE_INVENTORY':1}}}
+        app.include_router(agent_api.router)
+        client=TestClient(app)
+        first=client.post('/api/v1/agent/chat',json={'message':'Bengaluru to Delhi on 2027-01-05',
+                                                    'execute_search':True})
+        assert first.status_code==200,first.text
+        key=first.json()['session_id']
+        second=client.post('/api/v1/agent/chat',json={'message':'why was train 12958 excluded?',
+                                                     'session_id':key,'execute_search':True})
+        assert second.status_code==200,second.text
+        assert second.json()['status']=='EVIDENCE_ANSWER'
+        assert second.json()['searched'] is False
+        assert 'waitlisted' in second.json()['explanation']
+        assert len(calls)==1
+        third=client.post('/api/v1/agent/chat',json={'message':'which was the cheapest route?',
+                                                    'session_id':key})
+        assert third.json()['status']=='EVIDENCE_ANSWER'
+        assert 'INR 1,200.00' in third.json()['explanation']
+        assert len(calls)==1
+
+def test_b2_no_evidence_does_not_trigger_search(monkeypatch):
+    with TemporaryDirectory() as tmp:
+        monkeypatch.setattr(agent_api,'sessions',_sessions(Path(tmp)/'s.sqlite'))
+        calls=[]
+        client=TestClient(_app(calls))
+        first=client.post('/api/v1/agent/chat',json={'message':'Bengaluru to Delhi on 2027-01-05'})
+        key=first.json()['session_id']
+        second=client.post('/api/v1/agent/chat',json={'message':'why was train 12958 excluded?',
+                                                     'session_id':key,'execute_search':True})
+        assert second.status_code==200,second.text
+        assert second.json()['status']=='EVIDENCE_UNAVAILABLE'
+        assert second.json()['searched'] is False
+        assert calls==[]

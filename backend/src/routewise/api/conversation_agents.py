@@ -58,22 +58,31 @@ async def chat(payload: Chat, request: Request):
                                     if stop.city.casefold() == city_key), name)
         return fields
 
+    # ROUTEWISE_EVIDENCE_B2: only SQLite-backed sessions persist evidence.
+    from routewise.conversation_agents import evidence_question
+    previous=sessions.read(payload.session_id)
+    stored_evidence=None
+    if evidence_question(payload.message) and payload.session_id and hasattr(sessions,'read_evidence'):
+        stored_evidence=sessions.read_evidence(payload.session_id,previous)
+
     try:
-        state=await run_agent(payload.message,sessions.read(payload.session_id),
+        state=await run_agent(payload.message,previous,
                               execute_search=payload.execute_search,
                               search=guarded_v2 if payload.execute_search else None,
                               intent_resolver=resolver,
-                              location_validator=validate_locations)
+                              location_validator=validate_locations, evidence=stored_evidence)
     except (ValueError,TypeError,ValidationError) as exc:
         raise HTTPException(422,str(exc)) from exc
 
     key=sessions.save(payload.session_id,state['intent'])
+    if state['status']=='RESULTS' and hasattr(sessions,'save_evidence'):
+        sessions.save_evidence(key,state['intent'],state['result'])
     response={'session_id':key,'status':state['status'],
               'intent':state['intent'],'searched':state.get('searched',False),
               'intent_source':state.get('intent_source','DETERMINISTIC')}
     if state.get('missing'):
         response['missing']=state['missing']
-    if state['status'] in ('READY','NEEDS_INPUT'):
+    if state['status'] in ('READY','NEEDS_INPUT','EVIDENCE_ANSWER','EVIDENCE_UNAVAILABLE'):
         response['explanation']=state.get('explanation','')
     if state['status']=='RESULTS':
         response['result']=state['result']

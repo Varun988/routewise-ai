@@ -73,50 +73,106 @@ def interpret(message, previous=None, today=None):
     missing=[k for k in ('origin','destination','departure_date') if not f.get(k)]
     return f,missing
 
+# ROUTEWISE_AGENT_EVIDENCE_EXPLANATION_PHASE_A
 def explain(result):
-    routes=result.get('routes') or []; conditional=result.get('conditional_routes') or []
-    text=f'{len(routes)} standard route(s) and {len(conditional)} conditional self-managed route(s).'
-    if routes and type(routes[0].get('total_fare_paise')) is int:
-        text+=f" First listed fare: INR {routes[0]['total_fare_paise']/100:,.2f}."
+    """Explain only structured V2 evidence. No inferred services or guarantees."""
+    if not isinstance(result, dict):
+        return 'Search results could not be interpreted safely.'
+    routes = result.get('routes') if isinstance(result.get('routes'), list) else []
+    conditional = result.get('conditional_routes') if isinstance(result.get('conditional_routes'), list) else []
+    text = f'{len(routes)} standard route(s) and {len(conditional)} conditional self-managed route(s).'
     coverage = result.get('search_coverage')
     if isinstance(coverage, dict):
         cached = coverage.get('cached_provider_queries')
         if type(cached) is int and cached > 0:
             text += f' {cached} provider query result(s) reused from cache; fares and availability remain unverified.'
-    if routes and isinstance(routes[0],dict):
-        duration=routes[0].get('total_duration_minutes')
-        if type(duration) is int and duration>=0:
-            text+=f' First listed duration: {duration//60}h {duration%60}m.'
-        legs=routes[0].get('legs')
-        if isinstance(legs,list):
-            modes=[leg['mode'] for leg in legs if isinstance(leg,dict) and leg.get('mode') in MODES]
-            if modes: text+=' First listed modes: '+' -> '.join(modes)+'.'
-        if len(routes)>1 and isinstance(routes[1],dict):
-            fare=routes[1].get('total_fare_paise')
-            if type(fare) is int and fare>=0: text+=f' Second listed fare: INR {fare/100:,.2f}.'
-    if result.get('warnings'): text+=' Search warnings require review.'
     if routes and isinstance(routes[0], dict):
         first = routes[0]
+        fare = first.get('total_fare_paise')
+        if type(fare) is int and fare >= 0:
+            text += f' First listed fare: INR {fare / 100:,.2f}.'
+        duration = first.get('duration_minutes')
+        if type(duration) is int and duration >= 0:
+            text += f' First listed duration: {duration // 60}h {duration % 60}m.'
+        legs = first.get('legs')
+        if isinstance(legs, list):
+            modes = [leg['mode'] for leg in legs if isinstance(leg, dict) and leg.get('mode') in MODES]
+            if modes:
+                text += ' First listed modes: ' + ' -> '.join(modes) + '.'
+            for leg in legs[:3]:
+                if not isinstance(leg, dict) or leg.get('mode') not in MODES:
+                    continue
+                origin, destination = leg.get('origin_stop'), leg.get('destination_stop')
+                service = leg.get('service_id')
+                if all(isinstance(x, str) and 0 < len(x) <= 100 for x in (origin, destination, service)):
+                    text += f" {leg['mode']} {service}: {origin} to {destination}."
         transfers = first.get('local_transfers')
-        if isinstance(transfers, list) and transfers:
-            count = sum(bool(x) for x in transfers)
+        if isinstance(transfers, list):
+            count = sum(isinstance(x, dict) for x in transfers)
             if count:
                 text += f' First listed journey includes {count} documented local transfer(s).'
         if len(routes) > 1 and isinstance(routes[1], dict):
-            fare_a = first.get('total_fare_paise')
-            fare_b = routes[1].get('total_fare_paise')
-            if type(fare_a) is int and fare_a >= 0 and type(fare_b) is int and fare_b >= 0:
-                diff = abs(fare_b-fare_a)/100
-                if fare_b > fare_a:
-                    text += f' Second listed route costs INR {diff:,.2f} more.'
-                elif fare_b < fare_a:
-                    text += f' Second listed route costs INR {diff:,.2f} less.'
-            duration_a = first.get('total_duration_minutes')
-            duration_b = routes[1].get('total_duration_minutes')
-            if (type(duration_a) is int and duration_a >= 0 and
-                    type(duration_b) is int and duration_b >= 0 and duration_a != duration_b):
-                text += f' Duration difference between first two listed routes: {abs(duration_a-duration_b)} minutes.'
-    return text+' Availability and booking are not guaranteed. Local transfers may be unpriced. Global optimality is not guaranteed.'   
+            second = routes[1]
+            fare2 = second.get('total_fare_paise')
+            if type(fare2) is int and fare2 >= 0:
+                text += f' Second listed fare: INR {fare2 / 100:,.2f}.'
+                if type(fare) is int and fare >= 0:
+                    diff = abs(fare2 - fare) / 100
+                    if fare2 > fare:
+                        text += f' Second listed route costs INR {diff:,.2f} more.'
+                    elif fare2 < fare:
+                        text += f' Second listed route costs INR {diff:,.2f} less.'
+            duration2 = second.get('duration_minutes')
+            if type(duration) is int and duration >= 0 and type(duration2) is int and duration2 >= 0 and duration != duration2:
+                text += f' Duration difference between first two listed routes: {abs(duration2-duration)} minutes.'
+    discovery = result.get('rail_discovery')
+    if isinstance(discovery, list):
+        observations = [r for r in discovery if isinstance(r, dict) and r.get('kind') == 'TRAIN']
+        for record in observations[:5]:
+            number = record.get('train_number')
+            category = record.get('availability_category')
+            status = record.get('availability_status')
+            exclusion = record.get('availability_exclusion')
+            if not isinstance(number, str) or not re.fullmatch(r'[0-9]{5}', number):
+                continue
+            if category not in ('AVAILABLE', 'RAC', 'WAITLIST', 'WL', 'UNAVAILABLE', 'SOLD_OUT', 'UNKNOWN', 'CANCELLED'):
+                category = 'UNKNOWN'
+            text += f' Discovered train {number}: {category}.'
+            if isinstance(status, str) and re.fullmatch(r'[A-Za-z0-9 /._-]{1,60}', status):
+                text += f' Provider-reported status: {status}.'
+            if exclusion == 'WAITLIST':
+                text += ' Excluded from recommended routes because it is waitlisted.'
+            elif exclusion == 'RAC_NOT_ALLOWED':
+                text += ' Excluded because RAC was not permitted.'
+            elif record.get('availability_eligible') is False:
+                text += ' This observation does not establish an eligible journey.'
+            if record.get('availability_cached') is True:
+                text += ' Availability observation was cached.'
+        if len(observations) > 5:
+            text += f' {len(observations) - 5} additional railway observation(s) are available in the structured results.'
+    provider = result.get('provider_coverage')
+    counts = provider.get('outcome_counts') if isinstance(provider, dict) else None
+    if isinstance(counts, dict):
+        excluded = counts.get('NO_ELIGIBLE_INVENTORY')
+        if type(excluded) is int and excluded > 0:
+            text += f' {excluded} provider query result(s) had no eligible inventory; this is not a provider transport failure.'
+        failed = counts.get('FAILED')
+        if type(failed) is int and failed > 0:
+            text += f' {failed} provider query result(s) failed; coverage may be incomplete.'
+    warnings = result.get('warnings')
+    if isinstance(warnings, list) and warnings:
+        if 'PROVIDER_QUERY_BUDGET_SKIPPED' in warnings or 'QUERY_PLAN_TRUNCATED' in warnings:
+            text += ' Some searches were omitted due to configured query limits.'
+        if 'NO_FEASIBLE_ROUTES' in warnings:
+            text += ' No feasible recommended route was returned within the executed search coverage.'
+        if 'CITY_ACCESS_EGRESS_NOT_PRICED' in warnings:
+            text += ' City access and egress costs are not priced.'
+        if 'PROVIDER_QUERY_FAILED' in warnings or 'PROVIDER_FAILURE' in warnings:
+            text += ' Some provider results failed validation or execution.'
+        text += ' Search warnings require review.'
+    if conditional:
+        text += ' Conditional connections are self-managed and not guaranteed.'
+    return text + ' Availability and booking are not guaranteed. Local transfers may be unpriced. Global optimality is not guaranteed.'
 
 class Sessions:
     def __init__(self): self.data={}
@@ -124,3 +180,47 @@ class Sessions:
     def read(self,key): return dict(self.data.get(key,{}))
     def save(self,key,fields):
         key=key or uuid4().hex; self.data[key]=dict(fields); return key
+
+
+# ROUTEWISE_EVIDENCE_B2
+def evidence_question(message):
+    """Narrow, deterministic result-question detection; never treat refinements as questions."""
+    if not isinstance(message,str):return None
+    s=message.strip().lower()
+    if re.fullmatch(r'(?:why (?:was|is) )?(?:train )?([0-9]{5}) (?:excluded|rejected|waitlisted)\??',s):
+        return ('train',re.search(r'[0-9]{5}',s).group())
+    if re.fullmatch(r'why (?:was|is) train ([0-9]{5}) (?:excluded|rejected)\??',s):
+        return ('train',re.search(r'[0-9]{5}',s).group())
+    if re.fullmatch(r'(?:which|what) (?:was|is) (?:the )?cheapest (?:option|route|journey)\??',s):
+        return ('cheapest',None)
+    if re.fullmatch(r'(?:what|which) (?:was|is) (?:the )?(?:first|cheapest) (?:route|journey|option) fare\??',s):
+        return ('cheapest',None)
+    if re.fullmatch(r'(?:were|was) (?:any )?providers? (?:unavailable|failed)\??',s):
+        return ('providers',None)
+    return None
+
+def explain_evidence_question(message,evidence):
+    query=evidence_question(message)
+    if query is None:return None
+    if not isinstance(evidence,dict):
+        return 'Previous search evidence is unavailable or expired. Run a new search to answer this question.'
+    kind,number=query
+    if kind=='train':
+        records=evidence.get('rail_discovery') or []
+        match=next((r for r in records if isinstance(r,dict) and r.get('train_number')==number),None)
+        if match is None:return f'Train {number} is not present in the stored search observations; its exclusion cannot be determined.'
+        reason=match.get('availability_exclusion')
+        if reason=='WAITLIST':return f'Train {number} was excluded because the recorded availability was waitlisted. Availability is not guaranteed.'
+        if reason=='RAC_NOT_ALLOWED':return f'Train {number} was excluded because RAC was not allowed for that search. Availability is not guaranteed.'
+        return f'Train {number} was observed, but the stored evidence does not establish a specific availability exclusion reason.'
+    if kind=='cheapest':
+        routes=evidence.get('routes') or []
+        priced=[(r['total_fare_paise'],i+1) for i,r in enumerate(routes)
+                if isinstance(r,dict) and type(r.get('total_fare_paise')) is int and r['total_fare_paise']>=0]
+        if not priced:return 'No priced recommended route is available in the stored search evidence.'
+        fare,index=min(priced)
+        return f'Among the stored recommended routes, route {index} has the lowest listed fare: INR {fare/100:,.2f}. Global optimality and booking are not guaranteed.'
+    counts=(evidence.get('provider_coverage') or {}).get('outcome_counts') or {}
+    failed=counts.get('FAILED')
+    if type(failed) is int:return f'The stored search reported {failed} failed provider query result(s). This does not establish that no tickets exist.'
+    return 'The stored evidence does not include a provider failure count.'

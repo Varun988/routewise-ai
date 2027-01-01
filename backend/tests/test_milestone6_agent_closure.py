@@ -62,9 +62,9 @@ def test_http_configured_registry_clarifies_before_search(monkeypatch):
 
 def test_recommendation_uses_only_v2_comparison_numbers():
     text=explain({'routes':[
-        {'total_fare_paise':100000,'total_duration_minutes':180,
+        {'total_fare_paise':100000,'duration_minutes':180,
          'local_transfers':[{'origin_stop':'a','destination_stop':'b'}]},
-        {'total_fare_paise':150000,'total_duration_minutes':120}],
+        {'total_fare_paise':150000,'duration_minutes':120}],
         'conditional_routes':[]})
     assert 'INR 500.00 more' in text
     assert '60 minutes' in text

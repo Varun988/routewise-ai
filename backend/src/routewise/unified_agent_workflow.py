@@ -3,7 +3,7 @@ import asyncio
 from typing import TypedDict, Callable, Awaitable
 from langgraph.graph import StateGraph, START, END
 from pydantic import ValidationError
-from routewise.conversation_agents import interpret, explain
+from routewise.conversation_agents import interpret, explain, evidence_question, explain_evidence_question
 from routewise.agent_intent_schema import validate_intent
 
 class AgentState(TypedDict, total=False):
@@ -19,6 +19,7 @@ class AgentState(TypedDict, total=False):
     error: str
     http_status: int
     intent_source: str
+    evidence: dict
 
 
 def build_unified_graph(*, search: Callable[[dict], Awaitable[dict]] | None = None,
@@ -92,11 +93,21 @@ def build_unified_graph(*, search: Callable[[dict], Awaitable[dict]] | None = No
         # Only authoritative V2 evidence, never invented options.
         return {'explanation':explain(s['result'])}
 
+    # ROUTEWISE_EVIDENCE_B2
+    def evidence_node(s: AgentState):
+        evidence=s.get('evidence')
+        return {'status':'EVIDENCE_ANSWER' if isinstance(evidence,dict) else 'EVIDENCE_UNAVAILABLE',
+                'intent':dict(s.get('previous_intent') or {}),
+                'searched':False,'intent_source':'STORED_EVIDENCE',
+                'explanation':explain_evidence_question(s['message'],evidence)}
+
     g=StateGraph(AgentState)
     for name,fn in [('intent',intent_node),('clarify',clarify),('ready',ready),
                     ('planning',planning),('research',research),('recommend',recommend)]:
         g.add_node(name,fn)
-    g.add_edge(START,'intent')
+    g.add_node('evidence',evidence_node)
+    g.add_conditional_edges(START,lambda s:'evidence' if evidence_question(s['message']) else 'intent',{'evidence':'evidence','intent':'intent'})
+    g.add_edge('evidence',END)
     g.add_conditional_edges('intent',choose,
         {'clarify':'clarify','ready':'ready','planning':'planning'})
     g.add_conditional_edges('planning',
@@ -111,8 +122,8 @@ def build_unified_graph(*, search: Callable[[dict], Awaitable[dict]] | None = No
     return g.compile()
 
 async def run_agent(message, previous=None, *, execute_search=False,
-                    search=None, intent_resolver=None, location_validator=None):
+                    search=None, intent_resolver=None, location_validator=None, evidence=None):
     graph=build_unified_graph(search=search,intent_resolver=intent_resolver,
                               location_validator=location_validator)
     return await graph.ainvoke({'message':message,'previous_intent':previous or {},
-                                'execute_search':execute_search})
+                                'execute_search':execute_search,'evidence':evidence})
