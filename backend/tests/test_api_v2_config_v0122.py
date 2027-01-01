@@ -48,7 +48,8 @@ def test_unknown_city_rejected(tmp_path):
         load_v2_config(p)
 
 
-def test_ambiguous_city_mode_rejected(tmp_path):
+def test_ambiguous_city_mode_rejected(tmp_path, monkeypatch):
+    monkeypatch.setenv("ROUTEWISE_MULTI_TERMINAL_ENABLED", "false")
     d=config()
     d['stops'].append({'stop_id':'air:ALT','city':'Delhi','mode':'FLIGHT',
                        'provider_code':'JAI','label':'Another airport'})

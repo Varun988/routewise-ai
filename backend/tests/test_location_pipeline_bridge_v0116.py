@@ -31,7 +31,8 @@ def test_flight_query_resolves():
     assert result.source_queries[0].origin == 'Delhi'
 
 
-def test_rail_city_ambiguity_fails_before_execution():
+def test_rail_city_ambiguity_fails_before_execution(monkeypatch):
+    monkeypatch.setenv("ROUTEWISE_MULTI_TERMINAL_ENABLED", "false")
     with pytest.raises(LocationResolutionError, match='Ambiguous'):
         resolve_query_plan(plan(q('TRAIN','Delhi','Mumbai')), registry())
 
@@ -74,3 +75,19 @@ def test_unknown_preview_stop_rejected():
         arrival=start+timedelta(hours=2),fare_paise=300000,observed_at=start)
     with pytest.raises(LocationResolutionError):
         canonicalize_previews((preview,), registry())
+
+
+# ROUTEWISE_4F_MULTI_TERMINAL_POSITIVE_TEST
+def test_4f_multi_terminal_expands_reviewed_rail_within_budget(monkeypatch):
+    monkeypatch.setenv('ROUTEWISE_MULTI_TERMINAL_ENABLED', 'true')
+    result = resolve_query_plan(plan(q('TRAIN', 'Delhi', 'Mumbai')), registry())
+    assert {(x.origin, x.destination) for x in result.plan.queries} == {
+        ('NDLS', 'BCT'), ('DLI', 'BCT')}
+    assert len(result.source_queries) == 2
+
+
+def test_4f_multi_terminal_budget_fails_before_execution(monkeypatch):
+    monkeypatch.setenv('ROUTEWISE_MULTI_TERMINAL_ENABLED', 'true')
+    limited = QueryPlan((q('TRAIN', 'Delhi', 'Mumbai'),), (), 0, False, 1)
+    with pytest.raises(LocationResolutionError, match='budget'):
+        resolve_query_plan(limited, registry())

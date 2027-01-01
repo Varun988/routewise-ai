@@ -472,3 +472,74 @@ The request used `curl --retry 0 --max-time 50` and the result was saved locally
 | 1 Jan 2027, ledger audit | SQLite `reservations` row for `kiwi`, 1 credit, unique V2 search ID | One reservation, not full concurrency/cost audit |
 
 Update this README after every milestone with **files changed, tests and counts, synthetic/offline/live evidence, provider-call and credit impact, limitations, and rollback instructions**. Do not commit secrets or local databases. **A live HTTP 200 is not production readiness, and a configured feature flag is not proof of a completed integration.**
+---
+
+## 13. V2 provider-aware planning and curated AbhiBus coverage checkpoint (1 January 2027)
+
+<!-- ROUTEWISE_V2_COVERAGE_CHECKPOINT_2027_01_01 -->
+
+**Evidence:** The developer reported the focused and full backend tests passing after installing the provider-aware planning, curated coverage, and coverage-closure upgrades. Exact latest test counts were not supplied. These are **user-reported offline regression results**, not an independently rerun full-repository audit or live multimodal acceptance.
+
+### 13.1 Implemented changes and boundaries
+
+| Area | Existing implementation | Evidence / limitation |
+|---|---|---|
+| Whole-path provider-aware selection | `multi_terminal_resolution.py:select_bounded_terminal_paths()` rejects paths whose required modes have no configured adapter | Offline tests reported passing; no partial path should be sent for execution |
+| Terminal fanout and budgets | Existing `expand_reviewed_terminal_queries()` resolves reviewed provider codes, deduplicates, and fails closed on overflow | Offline tests reported passing; does not invent terminals |
+| Curated AbhiBus coverage | `path_has_curated_bus_coverage()` and `select_bounded_terminal_paths()` use exact `(origin city, destination city, ISO date)` reviewed selection keys | Offline tests reported passing; selection is eligibility to query, not a guaranteed bus seat |
+| Onward-leg dates | Unsupported curated BUS date queries are filtered before terminal expansion and provider execution | Offline regression reported passing; other modes retain existing query-planning behavior |
+| Configuration independence | `located_multimodal_pipeline.py` invokes whole-path curated preflight even when `ROUTEWISE_MULTI_TERMINAL_ENABLED=false` | Offline regression reported passing; curated safety is not bypassed by disabling multi-terminal mode |
+| Mixed-mode path safety | A path containing an unsupported onward BUS leg is excluded as a whole | Offline regression reported passing |
+| Persistent credit safety | Excluded curated queries result in no adapter invocation and no SQLite ledger credit reservation | Offline regression reported passing against a temporary test ledger; production ledger was not modified by the installer |
+| Dynamic AbhiBus separation | Dynamic discovery remains distinct from fixed curated route/date coverage | Existing dynamic tests plus a new offline compatibility regression reported passing |
+
+**Startup:** `api/live_startup.py` loads reviewed bus selections and point mappings. In curated mode it binds `curated_bus_coverage=frozenset(selections)` to `V2Config`; in dynamic mode it does not apply this fixed coverage snapshot. Dynamic mode still requires its explicit opt-in, reviewed mappings, and persistent ledger.
+
+**No duplicated production engine:** The upgrades extended `multi_terminal_resolution.py` and `located_multimodal_pipeline.py` and existing tests. They did not add another provider coordinator, routing engine, ledger, or AbhiBus adapter. The user reported all tests passing after installation. No new live provider acceptance was performed as part of these upgrades.
+
+### 13.2 Remaining V2 execution reporting defect (not fixed yet)
+
+Both `provider_coordinator.py` and `multimodal_provider_coordinator.py` currently compute `ExecutionReport.truncated` using `plan.truncated or any(outcome.status == 'BUDGET_SKIPPED' ...)`. Thus an excluded path can make `search_coverage.execution_truncated` true even if the execution budget was **not** exhausted. `located_multimodal_pipeline.py` also emits `QUERY_PLAN_TRUNCATED` when `raw_plan.truncated`, although that flag can represent provider or curated-coverage exclusions rather than query-budget exhaustion.
+
+Do **not** interpret `execution_truncated=true` as evidence of exhausted execution credits until reporting is corrected. `attempted_queries` counts coordinator attempts, not guaranteed billable network calls. An `OK` outcome with zero previews is not automatically a provider failure. `NO_FEASIBLE_ROUTES` describes route construction, not provider transport failure.
+
+**Next Phase A (planned):** In both existing coordinators, separate execution-budget exhaustion from planning incompleteness while retaining the API's existing `execution_truncated` field. Add offline regressions for provider-unavailable, empty inventory, budget-skipped, and plan-truncated-only cases. Preserve guard and ledger behavior.
+
+**Next Phase B (planned):** Track explicit path-exclusion reasons in the existing selector/result contracts and expose accurate planning coverage through the existing V2 API. Do not infer reasons from aggregate `skipped_paths` alone.
+
+### 13.3 Next provider acceptance sequence
+
+1. **Curated AbhiBus V2:** Controlled, explicitly authorized bus-only acceptance with exact reviewed boarding/dropping identities, seat-specific fare, persistent ledger audit, and no automatic retries.
+2. **Railway V2:** Controlled train-bearing route and availability acceptance; revisit the earlier NDLS-to-ADI route discrepancy without assuming its cause.
+3. **Mixed-mode V2:** Real-provider legs through deterministic route construction, feasible transfers, conditional/unpriced transfer disclosure, and bounded provider credits.
+4. **Agent/runtime:** Audit current Groq, LangGraph, session persistence, and refinement behavior before declaring readiness or creating replacement modules.
+
+The earlier **Kiwi live flight-only acceptance** remains a distinct, previously verified event: one planned/attempted query, 11 unconfirmed flight previews, five returned direct routes, and one persisted `kiwi` credit. It does **not** verify AbhiBus, railway, or live mixed-mode journeys. Keep live integrations opt-in.
+
+### 13.4 Changed files, tests, and rollback
+
+| Upgrade | Files touched | Reported verification |
+|---|---|---|
+| Provider-aware selection | Existing V2 path selection/pipeline and regression tests | Tests passed; exact count not supplied |
+| Curated coverage preflight | `api/v2.py`, `api/live_startup.py`, `located_multimodal_pipeline.py`, `multi_terminal_resolution.py`, plus `test_v2_curated_bus_coverage.py` | Tests passed; exact count not supplied |
+| Coverage closure | `multi_terminal_resolution.py`, `located_multimodal_pipeline.py`, `test_v2_curated_bus_coverage.py`, `test_dynamic_bus_v2_offline_acceptance.py` | Tests passed; exact count not supplied |
+
+The coverage-closure installer created `.coverage-closure-before.bak` backups beside changed files. **Review diffs and the current working tree before restoring any backup**, because later edits may depend on these changes. Do not blindly overwrite newer code. Example read-only review:
+
+```bash
+cd /workspaces/routewise-ai
+git status --short
+git diff -- backend/src/routewise/multi_terminal_resolution.py backend/src/routewise/located_multimodal_pipeline.py
+```
+
+Recommended offline regression command (no live provider activation):
+
+```bash
+cd /workspaces/routewise-ai
+PYTHONPATH=backend:backend/src:backend/tests \
+ROUTEWISE_LIVE_FLIGHT_ENABLED=0 ROUTEWISE_ENABLE_KIWI=0 \
+ROUTEWISE_LIVE_RAIL_ENABLED=0 \
+backend/.venv/bin/python -m pytest -q backend/tests
+```
+
+**Documentation discipline:** Update the evidence log after each milestone with modified files, exact test counts when available, whether tests were synthetic/offline/live, provider-call and ledger impact, limitations, and rollback instructions. Never commit `.env`, credentials, local SQLite databases, or raw provider responses.

@@ -73,3 +73,41 @@ def make_identity_aware_bus_search(search, resolver):
         records = tuple(search(origin=origin, destination=destination, journey_date=journey_date))
         return tuple(resolver.normalize(record) for record in records)
     return wrapped
+
+
+# ROUTEWISE_4F_PHASE_A_TERMINAL_IDENTITY
+from dataclasses import dataclass as _terminal_dataclass
+from hashlib import sha256 as _terminal_sha256
+
+@_terminal_dataclass(frozen=True)
+class BusTerminalIdentity:
+    status: str  # REVIEWED, PROVISIONAL, or UNRESOLVED
+    city: str
+    provider_point: str
+    provider_code: str | None = None
+    provisional_key: str | None = None
+
+
+def identify_bus_terminal(resolver, city, point):
+    # Classification only; never registers provisional stops or authorizes transfers.
+    if not isinstance(resolver, BusPointResolver):
+        raise BusIdentityError('BusPointResolver required')
+    city_key, point_key = _key(city), _key(point)
+    try:
+        resolver.registry.city(city)
+    except LocationResolutionError:
+        return BusTerminalIdentity('UNRESOLVED', city, point)
+    try:
+        code = resolver.resolve(city, point)
+    except BusIdentityError:
+        # Exact provider label plus parenthesized address is required.
+        # No fuzzy matching, inferred coordinates or unreviewed registry writes.
+        label, sep, address = point.rpartition(' (')
+        if not sep or not label.strip() or not address.endswith(')') or not address[:-1].strip():
+            return BusTerminalIdentity('UNRESOLVED', city, point)
+        fingerprint = _terminal_sha256(
+            ('ABHIBUS_MCP\0' + city_key + '\0' + point_key).encode('utf-8')
+        ).hexdigest()
+        return BusTerminalIdentity('PROVISIONAL', city, point,
+                                   provisional_key='abhibus:provisional:' + fingerprint)
+    return BusTerminalIdentity('REVIEWED', city, point, provider_code=code)

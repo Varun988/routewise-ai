@@ -56,7 +56,8 @@ def test_city_level_flight_end_to_end():
     assert not result.booking_guaranteed
 
 
-def test_ambiguous_rail_fails_before_provider_call():
+def test_ambiguous_rail_fails_before_provider_call(monkeypatch):
+    monkeypatch.setenv("ROUTEWISE_MULTI_TERMINAL_ENABLED", "false")
     with patch('routewise.located_multimodal_pipeline.execute_multimodal_plan') as run:
         with pytest.raises(LocationResolutionError,match='Ambiguous'):
             search_located_network(edges('TRAIN'),registry=registry(True),

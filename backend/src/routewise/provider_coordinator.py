@@ -76,4 +76,4 @@ def execute_query_plan(plan: QueryPlan, guard: ProviderGuard, *,
         inventory.extend(result.value)
         outcomes.append(QueryOutcome(query, 'OK', 'kiwi', len(result.value), result.from_cache))
     return ExecutionReport(tuple(inventory), tuple(outcomes), attempted, skipped,
-                           failed, plan.truncated or any(o.status == 'BUDGET_SKIPPED' for o in outcomes))
+                           failed, any(o.status == 'BUDGET_SKIPPED' for o in outcomes))

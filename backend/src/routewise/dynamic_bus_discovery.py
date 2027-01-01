@@ -6,6 +6,7 @@ from .providers.abhibus_quote import normalize_seat_quote
 from .provider_adapters import make_bus_search
 from .providers.budget import BudgetExceeded
 from .providers.abhibus_markdown import parse_search as parse_markdown_search, parse_layout as parse_markdown_layout, MarkdownParseError
+from .bus_identity_bridge import BusPointResolver, identify_bus_terminal  # ROUTEWISE_4F_PHASE_B_OBSERVATION
 
 class DynamicBusError(ValueError):
     pass
@@ -74,14 +75,22 @@ def parse_layout(response, *, bus_ref, limit=1):
 
 def make_dynamic_bus_search(*, guard, point_mappings, max_operations=3,
                             search_call=search_buses, layout_call=get_seat_layout,
-                            quote_call=quote_seats):
+                            quote_call=quote_seats, terminal_resolver=None, terminal_observer=None):
     if type(max_operations) is not int or not 1 <= max_operations <= 10:
         raise ValueError('Invalid operation limit')
     if guard.persistent_ledger is None or 'bus' not in guard.persistent_providers:
         raise ValueError('Persistent bus guard required')
+    if terminal_resolver is not None and not isinstance(terminal_resolver, BusPointResolver):
+        raise ValueError('BusPointResolver required')
+    if terminal_observer is not None and not callable(terminal_observer):
+        raise ValueError('Callable terminal observer required')
     reviewed = {(city.casefold(), point.casefold()) for city, point in point_mappings}
     if not reviewed:
         raise ValueError('Reviewed point mapping required')
+    if terminal_resolver is not None:
+        for city, point in point_mappings:
+            if identify_bus_terminal(terminal_resolver, city, point).status != 'REVIEWED':
+                raise ValueError('Terminal resolver disagrees with reviewed mappings')
     def lookup(*, origin, destination, journey_date):
         if type(journey_date) is not date:
             raise DynamicBusError('Date required')
@@ -152,7 +161,15 @@ def make_dynamic_bus_search(*, guard, point_mappings, max_operations=3,
                 matches = []
                 for point in points:
                     complete = point.label + ' (' + point.address + ')'
-                    if (city.casefold(), complete.casefold()) in reviewed:
+                    if terminal_resolver is not None:
+                        identity = identify_bus_terminal(terminal_resolver, city, complete)
+                        if terminal_observer is not None:
+                            terminal_observer(identity)
+                        is_reviewed = identity.status == 'REVIEWED'
+                    else:
+                        # Legacy offline callers without a registry retain exact matching.
+                        is_reviewed = (city.casefold(), complete.casefold()) in reviewed
+                    if is_reviewed:
                         matches.append(point)
                 return matches
             boards = approved(origin, layout.boarding)

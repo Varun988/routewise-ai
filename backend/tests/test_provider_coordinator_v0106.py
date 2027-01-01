@@ -71,8 +71,11 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
     def test_plan_truncation(self):
-        report = execute_query_plan(self.plan(self.bus, truncated=True), self.guard)
-        self.assertTrue(report.truncated)
+        plan = self.plan(self.bus, truncated=True)
+        report = execute_query_plan(plan, self.guard)
+        self.assertTrue(plan.truncated)
+        self.assertFalse(report.truncated)
+        self.assertEqual(report.outcomes[0].status, 'PROVIDER_UNAVAILABLE')
 
     def test_empty(self):
         report = execute_query_plan(self.plan(), self.guard)

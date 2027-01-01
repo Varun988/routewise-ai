@@ -105,4 +105,4 @@ def execute_multimodal_plan(plan: QueryPlan, guard: ProviderGuard, *,
         inventory.extend(values)
         outcomes.append(QueryOutcome(q,'OK',provider,len(values),result.from_cache))
     return ExecutionReport(tuple(inventory),tuple(outcomes),attempted,skipped,failed,
-                           plan.truncated or any(o.status=='BUDGET_SKIPPED' for o in outcomes))
+                           any(o.status=='BUDGET_SKIPPED' for o in outcomes))

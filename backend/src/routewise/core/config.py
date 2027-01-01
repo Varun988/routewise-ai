@@ -35,6 +35,7 @@ class RouteWiseSettings(BaseSettings):
     routewise_guard_calls_per_session: int = Field(6, ge=1, le=100)
     routewise_bus_max_quotes: int = Field(2, ge=1, le=10)
     routewise_rail_timeout_seconds: int = Field(6, ge=1, le=60)
+    routewise_terminal_observations_db: str = ""  # ROUTEWISE_4F_PHASE_C_CONFIG
     routewise_inventory_cache_db: str = ""
     routewise_inventory_cache_ttl_seconds: int = Field(60, ge=1, le=3600)
     routewise_rail_cache_ttl_seconds: int = Field(30, ge=1, le=3600)

@@ -32,6 +32,7 @@ class V2Config:
     allow_live_flights: bool = False
     max_queries: int = 20
     max_executions: int = 20
+    curated_bus_coverage: frozenset | None = None
 
     def __post_init__(self):
         if (not isinstance(self.registry, LocationRegistry) or
@@ -130,7 +131,8 @@ def search_v2(body: V2Request, request: Request):
                 flight_search=config.flight_search, bus_search=config.bus_search,
                 rail_search=config.rail_search, allow_live_flights=config.allow_live_flights,
                 max_queries=config.max_queries, max_executions=config.max_executions,
-                max_results=body.max_results)
+                max_results=body.max_results,
+                curated_bus_coverage=config.curated_bus_coverage)
     except (LocationResolutionError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {

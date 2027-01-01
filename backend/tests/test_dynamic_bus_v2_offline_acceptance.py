@@ -125,3 +125,45 @@ def test_4f_exact_reviewed_terminal_mappings():
     assert reg.stop('bus:HYD:KPHB_COLONY_METRO').mode == 'BUS'
     with pytest.raises(LocationResolutionError):
         reg.resolve_unique('Bengaluru', 'BUS')
+
+
+# ROUTEWISE_4F_PHASE_A_IDENTITY_TEST
+def test_4f_provider_terminal_classification_does_not_promote():
+    from routewise.location_registry import Stop, LocationRegistry
+    from routewise.bus_identity_bridge import BusPointResolver, identify_bus_terminal
+    reg = LocationRegistry('phase-a', (
+        Stop('bus:BLR:EXISTING', 'Bengaluru', 'BUS', 'ABHIBUS_BLR_EXISTING', 'Reviewed'),
+        Stop('bus:HYD:EXISTING', 'Hyderabad', 'BUS', 'ABHIBUS_HYD_EXISTING', 'Reviewed'),
+    ))
+    resolver = BusPointResolver(reg, {('Bengaluru', 'Reviewed (Exact address)'):
+                                       'bus:BLR:EXISTING'})
+    reviewed = identify_bus_terminal(resolver, 'Bengaluru', 'Reviewed (Exact address)')
+    assert reviewed.status == 'REVIEWED' and reviewed.provider_code == 'ABHIBUS_BLR_EXISTING'
+    unknown = identify_bus_terminal(resolver, 'Bengaluru', 'Electronic City (Near gate 2)')
+    assert unknown.status == 'PROVISIONAL' and unknown.provider_code is None
+    assert unknown.provisional_key == identify_bus_terminal(
+        resolver, 'Bengaluru', 'Electronic City (Near gate 2)').provisional_key
+    assert unknown.provisional_key != identify_bus_terminal(
+        resolver, 'Hyderabad', 'Electronic City (Near gate 2)').provisional_key
+    assert identify_bus_terminal(resolver, 'Bengaluru', 'Electronic City').status == 'UNRESOLVED'
+    assert identify_bus_terminal(resolver, 'Unknown City', 'Point (Address)').status == 'UNRESOLVED'
+    assert len(reg.stops) == 2  # no canonical registration or routing side effects
+
+
+# ROUTEWISE_V2_DYNAMIC_COVERAGE_ISOLATION_TEST
+def test_dynamic_v2_does_not_inherit_curated_coverage(setup, monkeypatch):
+    from dataclasses import replace
+    from routewise.core import config as config_module
+    from types import SimpleNamespace
+    monkeypatch.setattr(config_module, 'get_settings', lambda: SimpleNamespace(
+        routewise_multi_terminal_enabled=True))
+    cfg, guard, reservations, ops, search, layout, quote = setup
+    dynamic = d.make_dynamic_bus_search(guard=guard, point_mappings=MAPPINGS,
+                                        search_call=search, layout_call=layout,
+                                        quote_call=quote)
+    bound = with_validated_bus_search(cfg, dynamic, MAPPINGS)
+    assert bound.curated_bus_coverage is None
+    response = request(bound)
+    assert response.status_code == 200, response.text
+    assert response.json()['returned_count'] == 1
+    assert ops == ['search', 'layout', 'quote']

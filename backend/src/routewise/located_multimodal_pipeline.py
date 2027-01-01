@@ -53,7 +53,8 @@ def search_located_network(edges, *, registry, origin, destination, journey_date
                            bus_search=None, rail_search=None,
                            allow_live_flights=False, max_paths=10,
                            max_queries=20, max_executions=20,
-                           max_results=10, max_expansions=5000):
+                           max_results=10, max_expansions=5000,
+                           curated_bus_coverage=None):
     """End-to-end bounded search. Unknown locations fail before provider execution.
 
     Injected adapters must return validated OptionPreview records using provider
@@ -79,9 +80,29 @@ def search_located_network(edges, *, registry, origin, destination, journey_date
                            max_expansions=max_expansions,
                            max_results=max_paths,
                            allowed_modes=tuple(m.value for m in preferences.allowed_modes))
-    raw_plan = plan_provider_queries(diversify_paths(graph.paths), journey_date,
-                                     max_queries=max_queries, max_paths=max_paths)
-    resolved = resolve_query_plan(raw_plan, registry)
+    from .core.config import get_settings
+    # Adapter presence is not a booking or route/date coverage guarantee.
+    available_modes = frozenset(
+        mode for mode, adapter in (
+            ('TRAIN', rail_search), ('BUS', bus_search),
+            ('FLIGHT', flight_search if flight_search is not None else (True if allow_live_flights else None)))
+        if adapter is not None)
+    unavailable_path_present = any(
+        any(edge.mode.strip().upper() not in available_modes for edge in path.edges)
+        for path in graph.paths)
+    # Curated coverage is a provider-call safety boundary, not a terminal
+    # fanout preference. Always use whole-path preflight for curated searches.
+    if get_settings().routewise_multi_terminal_enabled or curated_bus_coverage is not None:
+        from .multi_terminal_resolution import select_bounded_terminal_paths
+        raw_plan, resolved = select_bounded_terminal_paths(
+            diversify_paths(graph.paths), journey_date, registry,
+            max_queries=max_queries, max_paths=max_paths,
+            available_modes=available_modes,
+            curated_bus_coverage=curated_bus_coverage)
+    else:
+        raw_plan = plan_provider_queries(diversify_paths(graph.paths), journey_date,
+                                         max_queries=max_queries, max_paths=max_paths)
+        resolved = resolve_query_plan(raw_plan, registry)
     # All endpoint ambiguity is resolved before any provider execution.
     execution = execute_multimodal_plan(
         resolved.plan, guard, flight_search=flight_search,
@@ -104,8 +125,18 @@ def search_located_network(edges, *, registry, origin, destination, journey_date
     if 'FARE_FRESHNESS_UNVERIFIED' in statuses:
         warnings.append('RAIL_FARE_FRESHNESS_UNVERIFIED')
 
-    if 'PROVIDER_UNAVAILABLE' in statuses:
+    if 'PROVIDER_UNAVAILABLE' in statuses or unavailable_path_present:
         warnings.append('PROVIDER_UNAVAILABLE')
+    if curated_bus_coverage is not None and any(
+            any(edge.mode.strip().upper() == 'BUS' for edge in path.edges)
+            for path in graph.paths):
+        from .multi_terminal_resolution import path_has_curated_bus_coverage
+        if any(not path_has_curated_bus_coverage(
+                path, journey_date, curated_bus_coverage)
+                for path in graph.paths
+                if all(edge.mode.strip().upper() in available_modes
+                       for edge in path.edges)):
+            warnings.append('CURATED_BUS_COVERAGE_UNAVAILABLE')
 
     if 'BUDGET_SKIPPED' in statuses:
         warnings.append('PROVIDER_QUERY_BUDGET_SKIPPED')

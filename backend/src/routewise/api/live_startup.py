@@ -154,8 +154,24 @@ def configure_live_v2(app):
         from dataclasses import replace as _replace
         from routewise.dynamic_bus_discovery import make_dynamic_bus_search
         from routewise.bus_v2_binding import with_validated_bus_search
+        from routewise.bus_identity_bridge import BusPointResolver  # ROUTEWISE_4F_PHASE_B_STARTUP
+        # ROUTEWISE_4F_PHASE_C_STARTUP: optional review-only SQLite observations.
+        terminal_observer = None
+        if settings.routewise_terminal_observations_db:
+            observation_path = Path(settings.routewise_terminal_observations_db)
+            if not observation_path.is_absolute() or observation_path.suffix.lower() not in ('.sqlite', '.sqlite3', '.db'):
+                raise ValueError('Terminal observations require an absolute SQLite path')
+            from routewise.inventory_cache_store import SQLiteBusTerminalObservations
+            terminal_observer = SQLiteBusTerminalObservations(observation_path).observe
         dynamic = make_dynamic_bus_search(guard=bound.guard, point_mappings=mappings,
-                                          max_operations=3)
+                                          max_operations=3,
+                                          terminal_resolver=BusPointResolver(bound.registry, mappings),
+                                          terminal_observer=terminal_observer)
         bound = with_validated_bus_search(_replace(bound, bus_search=None), dynamic, mappings)
+    # Only curated BUS uses a fixed reviewed route/date coverage snapshot.
+    # Dynamic discovery must not inherit this restrictive snapshot.
+    if bus_search is not None and not settings.routewise_dynamic_bus_enabled:
+        from dataclasses import replace as _replace
+        bound = _replace(bound, curated_bus_coverage=frozenset(selections))
     app.state.routewise_v2 = bound
     return True
