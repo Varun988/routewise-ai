@@ -64,16 +64,18 @@ class SQLiteSessions:
             db.commit()
         return key
 
-    def save_evidence(self, key, intent, result, *, ttl_seconds=1800):
+    def save_evidence(self, key, intent, result, *, ttl_seconds=1800, max_bytes=65536):
         """Persist a sanitized latest-search snapshot for an existing session."""
         if type(ttl_seconds) is not int or not 60 <= ttl_seconds <= 3600:
             raise ValueError('Invalid evidence TTL')
+        if type(max_bytes) is not int or not 1024 <= max_bytes <= 262144:
+            raise ValueError('Invalid evidence maximum size')
         if not self.exists(key):
             raise ValueError('Unknown or expired session')
         identity=_evidence_intent_hash(intent)
         data=json.dumps(_evidence_snapshot(result),sort_keys=True,separators=(',',':'),allow_nan=False)
-        if len(data.encode('utf-8'))>65536:
-            raise ValueError('Evidence exceeds 64 KB limit')
+        if len(data.encode('utf-8'))>max_bytes:
+            raise ValueError('Evidence exceeds configured size limit')
         now=self._now()
         expiry=(now+timedelta(seconds=ttl_seconds)).isoformat()
         with closing(sqlite3.connect(self.path,timeout=15)) as db:

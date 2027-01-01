@@ -29,7 +29,7 @@ async def chat(payload: Chat, request: Request):
 
     async def guarded_v2(intent):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=request.app),
-                                     base_url='http://routewise.local', timeout=120) as client:
+                                     base_url='http://routewise.local', timeout=settings.routewise_agent_search_timeout_seconds) as client:
             response = await client.post('/api/v1/search-v2', json=intent)
         if response.status_code != 200:
             return {'_routewise_search_error':True,'http_status':response.status_code,
@@ -59,10 +59,22 @@ async def chat(payload: Chat, request: Request):
         return fields
 
     # ROUTEWISE_EVIDENCE_B2: only SQLite-backed sessions persist evidence.
-    from routewise.conversation_agents import evidence_question
+    from routewise.conversation_agents import evidence_question, deterministic_classification
+    from routewise.conversation_agents import MessageClassification
+    import asyncio
     previous=sessions.read(payload.session_id)
+    classification=deterministic_classification(payload.message,previous)
+    # ROUTEWISE_AGENT_C1: fail closed to deterministic classification on LLM errors.
+    if not evidence_question(payload.message) and settings.routewise_langgraph_enabled and settings.routewise_groq_enabled:
+        try:
+            from routewise.groq_intent import GroqMessageClassifier
+            candidate=await asyncio.to_thread(GroqMessageClassifier(),payload.message,previous)
+            if candidate.confidence=='HIGH':
+                classification=candidate
+        except Exception:
+            pass
     stored_evidence=None
-    if evidence_question(payload.message) and payload.session_id and hasattr(sessions,'read_evidence'):
+    if classification.message_type=='EVIDENCE_QUESTION' and payload.session_id and hasattr(sessions,'read_evidence'):
         stored_evidence=sessions.read_evidence(payload.session_id,previous)
 
     try:
@@ -70,13 +82,23 @@ async def chat(payload: Chat, request: Request):
                               execute_search=payload.execute_search,
                               search=guarded_v2 if payload.execute_search else None,
                               intent_resolver=resolver,
-                              location_validator=validate_locations, evidence=stored_evidence)
+                              location_validator=validate_locations, evidence=stored_evidence, classification=classification)
     except (ValueError,TypeError,ValidationError) as exc:
         raise HTTPException(422,str(exc)) from exc
 
     key=sessions.save(payload.session_id,state['intent'])
+    # ROUTEWISE_AGENT_CONFIG_RELIABILITY: search success must not depend on optional evidence writes.
+    evidence_persisted=False
     if state['status']=='RESULTS' and hasattr(sessions,'save_evidence'):
-        sessions.save_evidence(key,state['intent'],state['result'])
+        try:
+            sessions.save_evidence(key,state['intent'],state['result'],
+                ttl_seconds=settings.routewise_agent_evidence_ttl_seconds,
+                max_bytes=settings.routewise_agent_evidence_max_bytes)
+            evidence_persisted=True
+        except Exception as exc:
+            import logging
+            # Only exception type, never raw SQL, paths, provider data, or credentials.
+            logging.getLogger(__name__).warning('Agent evidence persistence unavailable (%s)',type(exc).__name__)
     response={'session_id':key,'status':state['status'],
               'intent':state['intent'],'searched':state.get('searched',False),
               'intent_source':state.get('intent_source','DETERMINISTIC')}
@@ -85,6 +107,7 @@ async def chat(payload: Chat, request: Request):
     if state['status'] in ('READY','NEEDS_INPUT','EVIDENCE_ANSWER','EVIDENCE_UNAVAILABLE'):
         response['explanation']=state.get('explanation','')
     if state['status']=='RESULTS':
+        response['evidence_persisted']=evidence_persisted
         response['result']=state['result']
         response['explanation']=state['explanation']
     elif state['status']=='SEARCH_FAILED':

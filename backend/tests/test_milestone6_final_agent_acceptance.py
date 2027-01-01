@@ -257,3 +257,68 @@ def test_b2_no_evidence_does_not_trigger_search(monkeypatch):
         assert second.json()['status']=='EVIDENCE_UNAVAILABLE'
         assert second.json()['searched'] is False
         assert calls==[]
+
+
+# ROUTEWISE_AGENT_CONFIG_RELIABILITY
+def test_agent_evidence_write_failure_preserves_success(monkeypatch):
+    with TemporaryDirectory() as tmp:
+        store=_sessions(Path(tmp)/'s.sqlite')
+        def failed_write(*args,**kwargs):
+            raise OSError('simulated disk failure: should not leak')
+        monkeypatch.setattr(store,'save_evidence',failed_write)
+        monkeypatch.setattr(agent_api,'sessions',store)
+        calls=[]
+        response=TestClient(_app(calls)).post('/api/v1/agent/chat',json={
+            'message':'Bengaluru to Delhi on 2027-01-05', 'execute_search':True})
+        assert response.status_code==200,response.text
+        data=response.json()
+        assert data['status']=='RESULTS' and data['evidence_persisted'] is False
+        assert data['searched'] is True and len(calls)==1
+        assert 'simulated disk failure' not in response.text
+
+def test_agent_config_defaults_and_validation():
+    from pydantic import ValidationError
+    from routewise.core.config import RouteWiseSettings
+    defaults=RouteWiseSettings(_env_file=None)
+    assert 60<=defaults.routewise_agent_evidence_ttl_seconds<=3600
+    assert 1024<=defaults.routewise_agent_evidence_max_bytes<=262144
+    assert 5<=defaults.routewise_agent_search_timeout_seconds<=180
+    with pytest.raises(ValidationError):
+        RouteWiseSettings(_env_file=None,routewise_agent_evidence_ttl_seconds=1)
+    with pytest.raises(ValidationError):
+        RouteWiseSettings(_env_file=None,routewise_agent_evidence_max_bytes=500)
+    with pytest.raises(ValidationError):
+        RouteWiseSettings(_env_file=None,routewise_agent_search_timeout_seconds=1)
+
+
+# ROUTEWISE_AGENT_C1
+def test_c1_groq_classifier_validates_reference_and_schema(monkeypatch):
+    import routewise.groq_intent as groq_intent
+    from routewise.groq_intent import GroqMessageClassifier
+    # The autouse fixture disables Groq. Override the classifier's imported
+    # settings accessor locally; the transport remains a pure offline stub.
+    settings=core_config.RouteWiseSettings(_env_file=None).model_copy(
+        update={'routewise_groq_enabled':True})
+    monkeypatch.setattr(groq_intent,'get_settings',lambda:settings)
+    def fake(body):
+        return {'choices':[{'message':{'content':
+            '{"message_type":"EVIDENCE_QUESTION","subject":"TRAIN","reference_id":"12958","confidence":"HIGH"}'}}]}
+    result=GroqMessageClassifier(request_fn=fake)('Why did you leave out train 12958?',{})
+    assert result.message_type=='EVIDENCE_QUESTION'
+    with pytest.raises(ValueError):
+        GroqMessageClassifier(request_fn=fake)('Why did you leave out train 12916?',{})
+
+def test_c1_graph_classified_question_no_search():
+    import asyncio
+    from routewise.unified_agent_workflow import run_agent
+    from routewise.conversation_agents import MessageClassification
+    calls=[]
+    async def search(intent):calls.append(intent);return {'routes':[]}
+    state=asyncio.run(run_agent('Why did you leave out train 12958?',
+        {'origin':'Delhi'},execute_search=True,search=search,
+        evidence={'rail_discovery':[{'kind':'TRAIN','train_number':'12958',
+                                    'availability_exclusion':'WAITLIST'}]},
+        classification=MessageClassification(message_type='EVIDENCE_QUESTION',
+             subject='TRAIN',reference_id='12958',confidence='HIGH')))
+    assert state['status']=='EVIDENCE_ANSWER' and not state['searched']
+    assert 'waitlisted' in state['explanation'] and calls==[]

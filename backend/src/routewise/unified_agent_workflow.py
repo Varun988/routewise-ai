@@ -3,7 +3,7 @@ import asyncio
 from typing import TypedDict, Callable, Awaitable
 from langgraph.graph import StateGraph, START, END
 from pydantic import ValidationError
-from routewise.conversation_agents import interpret, explain, evidence_question, explain_evidence_question
+from routewise.conversation_agents import interpret, explain, evidence_question, explain_evidence_question, evidence_message_for_classification
 from routewise.agent_intent_schema import validate_intent
 
 class AgentState(TypedDict, total=False):
@@ -20,6 +20,7 @@ class AgentState(TypedDict, total=False):
     http_status: int
     intent_source: str
     evidence: dict
+    classification: object
 
 
 def build_unified_graph(*, search: Callable[[dict], Awaitable[dict]] | None = None,
@@ -96,17 +97,30 @@ def build_unified_graph(*, search: Callable[[dict], Awaitable[dict]] | None = No
     # ROUTEWISE_EVIDENCE_B2
     def evidence_node(s: AgentState):
         evidence=s.get('evidence')
+        classification=s.get('classification')
+        effective=evidence_message_for_classification(s['message'],classification) if classification else s['message']
         return {'status':'EVIDENCE_ANSWER' if isinstance(evidence,dict) else 'EVIDENCE_UNAVAILABLE',
                 'intent':dict(s.get('previous_intent') or {}),
                 'searched':False,'intent_source':'STORED_EVIDENCE',
-                'explanation':explain_evidence_question(s['message'],evidence)}
+                'explanation':explain_evidence_question(effective,evidence) if effective else 'The stored evidence cannot identify the requested item. Please provide a train number or a more specific result question.'}
 
     g=StateGraph(AgentState)
     for name,fn in [('intent',intent_node),('clarify',clarify),('ready',ready),
                     ('planning',planning),('research',research),('recommend',recommend)]:
         g.add_node(name,fn)
+    def message_clarify(s: AgentState):
+        return {'status':'NEEDS_INPUT','intent':dict(s.get('previous_intent') or {}),
+                'searched':False,'intent_source':'MESSAGE_CLASSIFICATION',
+                'explanation':'Please clarify whether you want a new journey search, a refinement, or a question about previous results.'}
+    g.add_node('message_clarify',message_clarify)
+    g.add_edge('message_clarify',END)
     g.add_node('evidence',evidence_node)
-    g.add_conditional_edges(START,lambda s:'evidence' if evidence_question(s['message']) else 'intent',{'evidence':'evidence','intent':'intent'})
+    # ROUTEWISE_AGENT_C1: one classification decision shared with the HTTP layer.
+    g.add_conditional_edges(START,lambda s:(
+        'evidence' if (getattr(s.get('classification'),'message_type',None)=='EVIDENCE_QUESTION' or evidence_question(s['message']))
+        else 'message_clarify' if getattr(s.get('classification'),'message_type',None) in ('UNKNOWN','CLARIFICATION')
+        else 'intent'),
+        {'evidence':'evidence','message_clarify':'message_clarify','intent':'intent'})
     g.add_edge('evidence',END)
     g.add_conditional_edges('intent',choose,
         {'clarify':'clarify','ready':'ready','planning':'planning'})
@@ -122,8 +136,8 @@ def build_unified_graph(*, search: Callable[[dict], Awaitable[dict]] | None = No
     return g.compile()
 
 async def run_agent(message, previous=None, *, execute_search=False,
-                    search=None, intent_resolver=None, location_validator=None, evidence=None):
+                    search=None, intent_resolver=None, location_validator=None, evidence=None, classification=None):
     graph=build_unified_graph(search=search,intent_resolver=intent_resolver,
                               location_validator=location_validator)
     return await graph.ainvoke({'message':message,'previous_intent':previous or {},
-                                'execute_search':execute_search,'evidence':evidence})
+                                'execute_search':execute_search,'evidence':evidence,'classification':classification})

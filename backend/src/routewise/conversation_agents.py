@@ -224,3 +224,31 @@ def explain_evidence_question(message,evidence):
     failed=counts.get('FAILED')
     if type(failed) is int:return f'The stored search reported {failed} failed provider query result(s). This does not establish that no tickets exist.'
     return 'The stored evidence does not include a provider failure count.'
+
+
+# ROUTEWISE_AGENT_C1
+from pydantic import BaseModel as _C1BaseModel, ConfigDict as _C1ConfigDict
+from typing import Literal as _C1Literal
+class MessageClassification(_C1BaseModel):
+    model_config=_C1ConfigDict(extra='forbid',strict=True)
+    message_type:_C1Literal['NEW_SEARCH','REFINE_SEARCH','EVIDENCE_QUESTION','CLARIFICATION','UNKNOWN']
+    subject:_C1Literal['TRAIN','ROUTE','PROVIDER','NONE']='NONE'
+    reference_id:str|None=None
+    confidence:_C1Literal['HIGH','LOW']='LOW'
+
+def deterministic_classification(message, previous=None):
+    found=evidence_question(message)
+    if found:
+        kind,ref=found
+        return MessageClassification(message_type='EVIDENCE_QUESTION',
+            subject={'train':'TRAIN','cheapest':'ROUTE','providers':'PROVIDER'}[kind],
+            reference_id=ref,confidence='HIGH')
+    # Preserve existing deterministic interpretation for unrecognized messages.
+    return MessageClassification(message_type='REFINE_SEARCH' if previous else 'NEW_SEARCH')
+
+def evidence_message_for_classification(message, classification):
+    if evidence_question(message):return message
+    if classification.message_type!='EVIDENCE_QUESTION':return message
+    if classification.subject=='TRAIN' and classification.reference_id and re.fullmatch(r'[0-9]{5}',classification.reference_id):
+        return 'why was train '+classification.reference_id+' excluded?'
+    return None

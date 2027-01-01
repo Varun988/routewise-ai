@@ -27,6 +27,10 @@ class RouteWiseSettings(BaseSettings):
     routewise_agent_research_graph_enabled: bool = False
     routewise_agent_session_db: str | None = None
     routewise_agent_session_ttl_seconds: int = Field(604800, ge=60, le=2592000)
+    # ROUTEWISE_AGENT_CONFIG_RELIABILITY
+    routewise_agent_evidence_ttl_seconds: int = Field(1800, ge=60, le=3600)
+    routewise_agent_evidence_max_bytes: int = Field(65536, ge=1024, le=262144)
+    routewise_agent_search_timeout_seconds: int = Field(120, ge=5, le=180)
     groq_api_key: SecretStr | None = None
     groq_model: str = 'openai/gpt-oss-120b'
     routewise_live_max_queries: int = Field(6, ge=1, le=20)
