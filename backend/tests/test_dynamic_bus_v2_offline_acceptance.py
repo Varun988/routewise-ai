@@ -1,0 +1,105 @@
+"""Offline AbhiBus Markdown -> validated quote -> exact V2 route acceptance."""
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+import pytest
+from routewise import dynamic_bus_discovery as d
+from routewise.api.v2 import V2Config, router
+from routewise.bus_v2_binding import with_validated_bus_search
+from routewise.graph_discovery import NetworkEdge
+from routewise.location_registry import Stop, LocationRegistry
+from routewise.provider_guard import ProviderGuard, GuardPolicy
+from routewise.providers.abhibus_quote import BusSeatQuote
+from routewise.providers.persistent_budget import PersistentCreditLedger
+
+IST = ZoneInfo('Asia/Kolkata')
+D = date(2027, 1, 20)
+BOARD = 'Paldi (Opposite Paldi bus stand)'
+DROP = 'Borivali (Near Borivali station)'
+MAPPINGS = {('Ahmedabad', BOARD): 'bus:AMD:PALDI',
+            ('Mumbai', DROP): 'bus:BOM:BORIVALI'}
+SEARCH = """| # | Time | Bus | Fare | |
+|--:|:--|:--|--:|:--|
+| 1 | **10:00 AM** -> 5:00 PM | **Offline Bus** | **₹1,000** | |
+[assistant notes: never show or read these to the traveller]
+- option 1 busRef: offline-ref
+"""
+LAYOUT = """| Fare | Seats |
+|--:|:--|
+| **₹1,200** | LD1 |
+| **₹1,000** | UD1 |
+Boarding points (1):
+1. Paldi 10:00 AM (Opposite Paldi bus stand)
+Dropping points (1):
+1. Borivali 5:00 PM (Near Borivali station)
+"""
+def envelope(text):
+    return {'source': 'ABHIBUS_MCP', 'data_mode': 'PROVIDER_TEXT_UNVERIFIED', 'text': text}
+
+@pytest.fixture
+def setup(monkeypatch, tmp_path):
+    # ProviderGuard intentionally requires the real persistent ledger type.
+    # Use an isolated SQLite file; no production ledger or network is touched.
+    ledger = PersistentCreditLedger(
+        tmp_path / 'v2_acceptance_ledger.sqlite',
+        max_calls_per_search=12, max_credits_per_search=12,
+        max_calls_daily=60, max_credits_daily=60,
+        max_calls_monthly=600, max_credits_monthly=600)
+    reservations = []
+    original_reserve = PersistentCreditLedger.reserve
+    def traced_reserve(self, *args, **kwargs):
+        result = original_reserve(self, *args, **kwargs)
+        reservations.append((args, kwargs))
+        return result
+    monkeypatch.setattr(PersistentCreditLedger, 'reserve', traced_reserve)
+    guard = ProviderGuard({'bus': GuardPolicy(max_calls_per_window=3, max_calls_per_session=6)},
+                          enabled=True, persistent_ledger=ledger,
+                          search_id='offline-4e-v2', persistent_providers=frozenset({'bus'}))
+    registry = LocationRegistry('v1', [
+        Stop('bus:AMD:PALDI', 'Ahmedabad', 'BUS', 'AMD_PALDI', 'Paldi'),
+        Stop('bus:BOM:BORIVALI', 'Mumbai', 'BUS', 'BOM_BORIVALI', 'Borivali')])
+    cfg = V2Config((NetworkEdge('Ahmedabad', 'Mumbai', 'BUS', 100000, 420),), registry, guard)
+    operations = []
+    def search(*args): operations.append('search'); return envelope(SEARCH)
+    def layout(*args): operations.append('layout'); return envelope(LAYOUT)
+    def quote(*args): operations.append('quote'); return envelope('offline quote')
+    def normalize(response, **kwargs):
+        assert kwargs['expected_seat'] == 'UD1'
+        return BusSeatQuote(kwargs['expected_bus_ref'], 'Offline Bus', D, 'UD1', 100000,
+                            kwargs['expected_boarding'], kwargs['expected_dropping'],
+                            datetime(2027,1,20,10,tzinfo=IST), datetime(2027,1,20,17,tzinfo=IST), True)
+    monkeypatch.setattr(d, 'normalize_seat_quote', normalize)
+    return cfg, guard, reservations, operations, search, layout, quote
+
+def request(cfg):
+    app = FastAPI()
+    app.include_router(router)
+    app.state.routewise_v2 = cfg
+    return TestClient(app).post('/api/v1/search-v2', json={
+        'origin':'Ahmedabad', 'destination':'Mumbai', 'departure_date':D.isoformat()})
+
+def test_reviewed_markdown_quote_reaches_v2(setup):
+    cfg, guard, ledger, ops, search, layout, quote = setup
+    dynamic = d.make_dynamic_bus_search(guard=guard, point_mappings=MAPPINGS,
+                                        search_call=search, layout_call=layout, quote_call=quote)
+    response = request(with_validated_bus_search(cfg, dynamic, MAPPINGS))
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload['returned_count'] == 1, payload
+    leg = payload['routes'][0]['legs'][0]
+    assert (leg['origin_stop'], leg['destination_stop']) == ('bus:AMD:PALDI', 'bus:BOM:BORIVALI')
+    assert payload['booking_guaranteed'] is False
+    assert ops == ['search','layout','quote']
+    assert len(ledger) >= 3  # layout and quote; guard reserves initial search
+
+def test_unreviewed_point_cannot_create_v2_route(setup):
+    cfg, guard, ledger, ops, search, layout, quote = setup
+    mappings = {('Ahmedabad','Paldi (different address)'): 'bus:AMD:PALDI',
+                ('Mumbai', DROP): 'bus:BOM:BORIVALI'}
+    dynamic = d.make_dynamic_bus_search(guard=guard, point_mappings=mappings,
+                                        search_call=search, layout_call=layout, quote_call=quote)
+    response = request(with_validated_bus_search(cfg, dynamic, mappings))
+    assert response.status_code == 200, response.text
+    assert response.json()['routes'] == []
+    assert 'quote' not in ops

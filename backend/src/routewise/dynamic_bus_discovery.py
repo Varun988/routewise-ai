@@ -5,6 +5,7 @@ from .providers.abhibus_mcp import search_buses, get_seat_layout, quote_seats
 from .providers.abhibus_quote import normalize_seat_quote
 from .provider_adapters import make_bus_search
 from .providers.budget import BudgetExceeded
+from .providers.abhibus_markdown import parse_search as parse_markdown_search, parse_layout as parse_markdown_layout, MarkdownParseError
 
 class DynamicBusError(ValueError):
     pass
@@ -87,7 +88,7 @@ def make_dynamic_bus_search(*, guard, point_mappings, max_operations=3,
         search_id = guard._request_search_id.get() or guard.search_id
         if not search_id:
             raise DynamicBusError('Missing guarded search ID')
-        # ProviderGuard reserves search operation before entering this adapter.
+        # The outer ProviderGuard reserves the initial search call.
         used = 1
         def additional(func, *args):
             nonlocal used
@@ -96,21 +97,80 @@ def make_dynamic_bus_search(*, guard, point_mappings, max_operations=3,
             guard.persistent_ledger.reserve(search_id, 1, provider='bus')
             used += 1
             return func(*args)
+
         response = search_call(origin, destination, journey_date)
-        candidates = parse_search(response, origin=origin, destination=destination, journey_date=journey_date)
-        quotes = []
-        for ref, boards, drops in candidates:
-            board = next((p for p in boards if (origin.casefold(), p.casefold()) in reviewed), None)
-            drop = next((p for p in drops if (destination.casefold(), p.casefold()) in reviewed), None)
-            if board is None or drop is None:
-                continue  # never infer a station or boarding point
-            layout = additional(layout_call, ref)
-            for seat in parse_layout(layout, bus_ref=ref):
-                response = additional(quote_call, ref, [seat], board, drop)
-                quote = normalize_seat_quote(response, expected_bus_ref=ref,
-                    expected_seat=seat, expected_boarding=board, expected_dropping=drop)
-                if quote.travel_date != journey_date:
-                    raise DynamicBusError('Quote date mismatch')
-                quotes.append(quote)
-        return tuple(quotes)
+        if not isinstance(response, dict) or response.get('source') != 'ABHIBUS_MCP' or response.get('data_mode') != 'PROVIDER_TEXT_UNVERIFIED':
+            raise DynamicBusError('Unexpected MCP source')
+        raw = response.get('text')
+        if not isinstance(raw, str) or len(raw.encode('utf-8')) > 100000:
+            raise DynamicBusError('Invalid search text')
+
+        # Preserve the existing schema-v1 JSON path for offline compatibility.
+        if raw.lstrip().startswith('{'):
+            candidates = parse_search(response, origin=origin, destination=destination, journey_date=journey_date)
+            quotes = []
+            for ref, boards, drops in candidates:
+                board = next((p for p in boards if (origin.casefold(), p.casefold()) in reviewed), None)
+                drop = next((p for p in drops if (destination.casefold(), p.casefold()) in reviewed), None)
+                if board is None or drop is None:
+                    continue
+                layout = additional(layout_call, ref)
+                for seat in parse_layout(layout, bus_ref=ref):
+                    quote_response = additional(quote_call, ref, [seat], board, drop)
+                    quote = normalize_seat_quote(quote_response, expected_bus_ref=ref,
+                        expected_seat=seat, expected_boarding=board, expected_dropping=drop)
+                    if quote.travel_date != journey_date:
+                        raise DynamicBusError('Quote date mismatch')
+                    quotes.append(quote)
+            return tuple(quotes)
+
+        # Live AbhiBus currently returns Markdown, not schema-v1 JSON.
+        # Only inspect one bus under the default three-operation budget.
+        try:
+            options = parse_markdown_search(raw, max_options=10)
+        except MarkdownParseError as exc:
+            raise DynamicBusError('Invalid Markdown search inventory') from exc
+        if not options:
+            return ()
+        option = options[0]
+        layout_response = additional(layout_call, option.bus_ref)
+        if not isinstance(layout_response, dict) or layout_response.get('source') != 'ABHIBUS_MCP' or layout_response.get('data_mode') != 'PROVIDER_TEXT_UNVERIFIED':
+            raise DynamicBusError('Unexpected layout source')
+        layout_text = layout_response.get('text')
+        if not isinstance(layout_text, str) or len(layout_text.encode('utf-8')) > 100000:
+            raise DynamicBusError('Invalid layout text')
+        try:
+            layout = parse_markdown_layout(layout_text)
+        except MarkdownParseError as exc:
+            raise DynamicBusError('Invalid Markdown seat layout') from exc
+
+        # A reviewed point must match the complete provider label and address.
+        # Existing curated Madiwala/KPHB points are NOT automatically aliases.
+        def approved(city, points):
+            matches = []
+            for point in points:
+                complete = point.label + ' (' + point.address + ')'
+                if (city.casefold(), complete.casefold()) in reviewed:
+                    matches.append(point)
+            return matches
+        boards = approved(origin, layout.boarding)
+        drops = approved(destination, layout.dropping)
+        if len(boards) != 1 or len(drops) != 1:
+            return ()  # No quote call and no fabricated terminal identity.
+        if max_operations < 3:
+            raise BudgetExceeded('Bus quote requires three operations')
+        board, drop = boards[0].label, drops[0].label
+        seat = layout.seats[0].seat_id  # lowest displayed seat fare, not a guaranteed final quote
+        quote_response = additional(quote_call, option.bus_ref, [seat], board, drop)
+        quote = normalize_seat_quote(quote_response, expected_bus_ref=option.bus_ref,
+            expected_seat=seat, expected_boarding=board, expected_dropping=drop)
+        if quote.travel_date != journey_date:
+            raise DynamicBusError('Quote date mismatch')
+        # Quote validation must use the provider's actual point labels. After
+        # validation, carry the FULL reviewed label+address into the identity
+        # bridge. The resolver must not guess aliases from short area names.
+        from dataclasses import replace as _replace
+        return (_replace(quote,
+            boarding_point=boards[0].label + ' (' + boards[0].address + ')',
+            dropping_point=drops[0].label + ' (' + drops[0].address + ')'),)
     return make_bus_search(lookup)
