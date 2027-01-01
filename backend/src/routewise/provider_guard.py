@@ -8,6 +8,9 @@ from collections import deque
 from time import monotonic
 from contextlib import contextmanager
 from contextvars import ContextVar
+from threading import RLock
+from time import sleep, monotonic
+from uuid import uuid4
 from .provider_query_planner import ProviderQuery
 
 
@@ -42,7 +45,8 @@ class GuardResult:
 
 class ProviderGuard:
     def __init__(self, policies, *, enabled=False, clock=monotonic,
-                 persistent_ledger=None, search_id=None, persistent_providers=None):
+                 persistent_ledger=None, search_id=None, persistent_providers=None,
+                 inventory_cache=None):
         if type(enabled) is not bool or not callable(clock):
             raise ValueError('Invalid guard configuration')
         if not isinstance(policies, dict) or not policies or any(
@@ -75,6 +79,13 @@ class ProviderGuard:
         self.failures = {name: 0 for name in policies}
         self.open_until = {name: 0.0 for name in policies}
         self.cache = {}
+        if inventory_cache is not None:
+            from .inventory_cache_store import SQLiteInventoryCache
+            if not isinstance(inventory_cache, SQLiteInventoryCache):
+                raise ValueError("SQLiteInventoryCache required")
+        self.inventory_cache = inventory_cache
+        # Conservative process-local serialization; slow executors reduce throughput.
+        self._run_lock = RLock()
 
     @contextmanager
     def search_scope(self, search_id):
@@ -87,6 +98,49 @@ class ProviderGuard:
             self._request_search_id.reset(token)
 
     def run(self, provider, query, executor):
+        # One guard instance: prevent duplicate paid calls and counter races.
+        with self._run_lock:
+            if (self.inventory_cache is None or provider == 'rail' or not self.enabled or
+                    provider not in self.policies or not isinstance(query, ProviderQuery) or
+                    not callable(executor)):
+                return self._run_locked(provider, query, executor)
+            if self.clock() < self.open_until[provider]:
+                raise GuardError('Circuit open')
+            store = self.inventory_cache
+            try:
+                cached = store.get(provider, query)
+            except (ValueError, OSError, __import__('sqlite3').Error):
+                cached = None
+            if cached is not None:
+                return GuardResult(cached, True)
+            owner = uuid4().hex
+            try:
+                won = store.try_claim(provider, query, owner, lease_seconds=120)
+            except (ValueError, OSError, __import__('sqlite3').Error) as exc:
+                raise GuardError('Query coordination unavailable') from exc
+            if not won:
+                deadline = monotonic() + 2.0
+                while monotonic() < deadline:
+                    sleep(0.05)
+                    if self.clock() < self.open_until[provider]:
+                        raise GuardError('Circuit open')
+                    try:
+                        cached = store.get(provider, query)
+                    except (ValueError, OSError, __import__('sqlite3').Error):
+                        cached = None
+                    if cached is not None:
+                        return GuardResult(cached, True)
+                # Fail closed rather than executing a duplicate paid request.
+                raise GuardError('Provider query in progress')
+            try:
+                cached = store.get(provider, query)
+                if cached is not None:
+                    return GuardResult(cached, True)
+                return self._run_locked(provider, query, executor, lease_owner=owner)
+            finally:
+                store.release_claim(provider, query, owner)
+
+    def _run_locked(self, provider, query, executor, *, lease_owner=None):
         if not self.enabled:
             raise GuardError('Provider execution disabled')
         if provider not in self.policies:
@@ -99,6 +153,16 @@ class ProviderGuard:
         # A circuit breaker must take precedence over stale or cached data.
         if now < self.open_until[provider]:
             raise GuardError('Circuit open')
+        # Persistent hits precede credit reservation, but not the circuit breaker.
+        if self.inventory_cache is not None and provider != "rail":
+            try:
+                persistent = self.inventory_cache.get(provider, query)
+            except (ValueError, OSError, __import__("sqlite3").Error):
+                persistent = None
+            if persistent is not None:
+                return GuardResult(persistent, True)
+            # In-memory entries cannot outlive persistent freshness policy.
+            self.cache.pop(key, None)
         cached = self.cache.get(key)
         if cached is not None:
             expiry, value = cached
@@ -128,5 +192,15 @@ class ProviderGuard:
             raise
         self.failures[provider] = 0
         self.open_until[provider] = 0.0
+        if self.inventory_cache is not None and provider != "rail":
+            # Only validated, nonempty OptionPreview batches are durable.
+            from .option_previews import OptionPreview
+            if isinstance(value, (tuple, list)) and value and all(
+                    isinstance(item, OptionPreview) for item in value):
+                try:
+                    self.inventory_cache.put(provider, query, tuple(value), claim_owner=lease_owner)
+                except (ValueError, OSError, __import__("sqlite3").Error):
+                    # Cache failure must not turn a successful paid query into failure.
+                    pass
         self.cache[key] = (now + policy.cache_ttl_seconds, value)
         return GuardResult(value, False)

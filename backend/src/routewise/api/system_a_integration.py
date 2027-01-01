@@ -1,4 +1,5 @@
 """Optional System A reviewed-edge evidence filter for V2."""
+from routewise.core.config import get_settings
 import os
 from pathlib import Path
 from routewise.research_graph_adapter import ResearchGraph
@@ -62,7 +63,7 @@ def search_with_system_a(edges, *, registry, guard, origin, destination,
 
 
 def configure_system_a(app):
-    path = os.getenv('ROUTEWISE_SYSTEM_A_DB')
+    path = get_settings().routewise_system_a_db
     if path:
         if not Path(path).is_file():
             raise ValueError('Configured System A database missing')

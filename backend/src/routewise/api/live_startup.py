@@ -1,4 +1,5 @@
 """Opt-in guarded provider initialization for existing V2. No calls at startup."""
+from routewise.core.config import get_settings
 import json
 import os
 from pathlib import Path
@@ -47,23 +48,61 @@ def _review_community_rail_dataset(value):
         raise ValueError('Community railway dataset exceeds 100 MiB')
     return str(path)
 
+def _cache_namespace(settings):
+    """Fingerprint reviewed adapter inputs and relevant code; never credentials."""
+    import hashlib
+    import json
+    source = Path(__file__).resolve().parents[1]
+    parts = {'schema': 2,
+             'kiwi_enabled': bool(settings.routewise_enable_kiwi),
+             'multi_terminal': bool(settings.routewise_multi_terminal_enabled)}
+    for label, value in (('bus_review', settings.routewise_reviewed_bus_config),
+                         ('v2_network', settings.routewise_v2_config_path)):
+        if value:
+            path = Path(value)
+            if not path.is_file() or path.stat().st_size > 2_000_000:
+                raise ValueError('Cache fingerprint source missing or oversized: ' + label)
+            parts[label] = hashlib.sha256(path.read_bytes()).hexdigest()
+    for module in ('bus_v2_binding.py', 'live_quote_adapters.py',
+                   'providers/guarded_kiwi.py', 'providers/kiwi_mcp.py'):
+        path = source / module
+        if not path.is_file():
+            raise ValueError('Cache fingerprint module missing')
+        parts[module] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
+
+
+def _make_inventory_cache(settings):
+    """Create opt-in normalized inventory store, never a provider client."""
+    value = settings.routewise_inventory_cache_db
+    if not value:
+        return None
+    path = Path(value)
+    if not path.is_absolute() or path.suffix.lower() not in ('.sqlite', '.sqlite3', '.db'):
+        raise ValueError('Inventory cache requires an absolute SQLite database path')
+    from routewise.inventory_cache_store import SQLiteInventoryCache
+    return SQLiteInventoryCache(path, ttl_seconds=settings.routewise_inventory_cache_ttl_seconds,
+                                namespace=_cache_namespace(settings))
+
+
 def configure_live_v2(app):
     config = getattr(app.state, 'routewise_v2', None)
     if not isinstance(config, V2Config):
         return False
-    rail_on = os.getenv('ROUTEWISE_LIVE_RAIL_ENABLED') == '1'
-    community_path = os.getenv('ROUTEWISE_COMMUNITY_RAIL_DATASET')
-    kiwi_on = os.getenv('ROUTEWISE_LIVE_FLIGHT_ENABLED') == '1' and os.getenv('ROUTEWISE_ENABLE_KIWI') == '1'
-    bus_path = os.getenv('ROUTEWISE_REVIEWED_BUS_CONFIG')
+    settings = get_settings()
+    rail_on = settings.routewise_live_rail_enabled
+    community_path = settings.routewise_community_rail_dataset
+    kiwi_on = settings.routewise_live_flight_enabled and settings.routewise_enable_kiwi
+    bus_path = settings.routewise_reviewed_bus_config
     if not (rail_on or kiwi_on or bus_path):
         return False
     if any(getattr(config, k) is not None for k in ('rail_search','bus_search','flight_search')):
         raise ValueError('Existing V2 provider binding detected; refusing to replace it')
     rail_search = None
     if rail_on:
-        if not os.getenv('ROUTEWISE_RAIL_API_KEY'):
+        if not settings.routewise_rail_api_key:
             raise ValueError('Rail API credential missing')
-        ledger_path = os.getenv('ROUTEWISE_PROVIDER_LEDGER_DB')
+        ledger_path = settings.routewise_provider_ledger_db
         if not ledger_path:
             raise ValueError('Persistent provider ledger required for live rail')
         if not Path(ledger_path).is_absolute() or not Path(ledger_path).is_file():
@@ -72,10 +111,10 @@ def configure_live_v2(app):
         ledger = make_live_rail_ledger(ledger_path)
         client = RailHttpClient(
             enabled=True,
-            api_key=os.environ["ROUTEWISE_RAIL_API_KEY"],
-            timeout_seconds=6
+            api_key=settings.routewise_rail_api_key.get_secret_value(),
+            timeout_seconds=settings.routewise_rail_timeout_seconds
         )
-        planner = RequestPlanner({'train': RailOperationProvider(client)}, ledger, ttl_seconds=30)
+        planner = RequestPlanner({'train': RailOperationProvider(client)}, ledger, ttl_seconds=settings.routewise_rail_cache_ttl_seconds)
         stations = {stop.provider_code for stop in config.registry.stops if stop.mode.upper() == 'TRAIN'}
         if len(stations) < 2:
             raise ValueError('At least two reviewed railway stations required')
@@ -88,24 +127,26 @@ def configure_live_v2(app):
     mappings = None
     if bus_path:
         selections, mappings = _read_bus_config(bus_path)
-        bus_search = make_curated_bus_search(selections, max_quotes=2)
+        bus_search = make_curated_bus_search(selections, max_quotes=settings.routewise_bus_max_quotes)
     flight_search = search_direct_flights if kiwi_on else None
     # Rail credits are already reserved by RequestPlanner, not by ProviderGuard.
     persist_modes = frozenset(name for name, active in (('bus', bus_search is not None),
                                                          ('kiwi', kiwi_on)) if active)
     persistent_ledger = None
     if persist_modes:
-        path = os.getenv('ROUTEWISE_PROVIDER_LEDGER_DB')
+        path = settings.routewise_provider_ledger_db
         if not path or not Path(path).is_absolute() or not Path(path).is_file():
             raise ValueError('Existing absolute persistent ledger required for live bus/flight')
         persistent_ledger = PersistentCreditLedger(path,
-            max_calls_per_search=12, max_credits_per_search=12,
-            max_calls_daily=60, max_credits_daily=60,
-            max_calls_monthly=600, max_credits_monthly=600)
+            max_calls_per_search=settings.routewise_ledger_calls_per_search, max_credits_per_search=settings.routewise_ledger_credits_per_search,
+            max_calls_daily=settings.routewise_ledger_calls_daily, max_credits_daily=settings.routewise_ledger_credits_daily,
+            max_calls_monthly=settings.routewise_ledger_calls_monthly, max_credits_monthly=settings.routewise_ledger_credits_monthly)
+    inventory_cache = _make_inventory_cache(settings)
     bound = with_live_provider_adapters(config,
         rail_search=rail_search, bus_search=bus_search,
         bus_point_mappings=mappings, flight_search=flight_search,
-        enable_kiwi=kiwi_on, max_calls_per_window=3, max_calls_per_session=6,
-        persistent_ledger=persistent_ledger, persistent_providers=persist_modes if persist_modes else None)
+        enable_kiwi=kiwi_on, max_calls_per_window=settings.routewise_guard_calls_per_window, max_calls_per_session=settings.routewise_guard_calls_per_session,
+        persistent_ledger=persistent_ledger, persistent_providers=persist_modes if persist_modes else None,
+        inventory_cache=inventory_cache)
     app.state.routewise_v2 = bound
     return True

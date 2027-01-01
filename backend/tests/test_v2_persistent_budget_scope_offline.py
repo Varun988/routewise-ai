@@ -10,7 +10,7 @@ from routewise.providers.budget import BudgetExceeded
 
 
 def query(mode, destination):
-    return ProviderQuery(mode, 'AAA', destination, date(2027, 1, 5))
+    return ProviderQuery(mode, 'AAA', destination, date(2027, 1, 5), False)
 
 
 def test_scoped_bus_and_kiwi_reserve_but_rail_does_not():

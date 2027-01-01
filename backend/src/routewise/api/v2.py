@@ -1,3 +1,4 @@
+from routewise.core.config import get_settings
 from routewise.e2e_guard_audit import summarize_plan
 from routewise.city_level_recommendations import build_preferred_city_candidates
 """Opt-in v2 HTTP adapter for existing RouteWise search; no new routing logic.
@@ -145,6 +146,7 @@ def search_v2(body: V2Request, request: Request):
             'skipped_queries': result.execution.skipped,
             'failed_queries': result.execution.failed,
             'inventory_previews': len(result.execution.inventory),
+            'cached_provider_queries': sum(o.status == 'OK' and o.from_cache for o in result.execution.outcomes),
             'execution_truncated': result.execution.truncated,
             'optimality_guaranteed': False,
         },
@@ -179,7 +181,7 @@ class NationwideEvidenceRequest(BaseModel):
     max_results: int = Field(default=5,ge=1,le=10)
 @router.post('/api/v1/research/nationwide')
 def research_nationwide(body: NationwideEvidenceRequest):
-    path=_routewise_getenv('ROUTEWISE_RESEARCH_GRAPH_DB')
+    path=get_settings().routewise_research_graph_db
     if not path:raise HTTPException(503,'Research graph not configured')
     try:return _routewise_discover(path,body.origin_node,body.destination_node,body.max_hops,body.max_results)
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc

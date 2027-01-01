@@ -15,8 +15,9 @@ def config():
         'transfers':[]}
 
 
-def test_env_unset_is_noop(monkeypatch):
-    monkeypatch.delenv('ROUTEWISE_V2_CONFIG_PATH',raising=False)
+def test_empty_v2_path_is_noop(monkeypatch):
+    # Explicitly override backend/.env; deleting env var would expose its value.
+    monkeypatch.setenv('ROUTEWISE_V2_CONFIG_PATH', '')
     app=FastAPI()
     assert configure_v2_from_env(app) is False
     assert not hasattr(app.state,'routewise_v2')

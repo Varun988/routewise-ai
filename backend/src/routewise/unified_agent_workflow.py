@@ -1,0 +1,118 @@
+"""Unified async conversational workflow; V2 remains authoritative."""
+import asyncio
+from typing import TypedDict, Callable, Awaitable
+from langgraph.graph import StateGraph, START, END
+from pydantic import ValidationError
+from routewise.conversation_agents import interpret, explain
+from routewise.agent_intent_schema import validate_intent
+
+class AgentState(TypedDict, total=False):
+    message: str
+    previous_intent: dict
+    execute_search: bool
+    intent: dict
+    missing: list[str]
+    status: str
+    searched: bool
+    result: dict
+    explanation: str
+    error: str
+    http_status: int
+    intent_source: str
+
+
+def build_unified_graph(*, search: Callable[[dict], Awaitable[dict]] | None = None,
+                        intent_resolver=None, location_validator=None):
+    async def intent_node(s: AgentState):
+        source='DETERMINISTIC'
+        try:
+            if intent_resolver is not None:
+                # Groq SDK resolver is synchronous; do not block the event loop.
+                fields, missing = await asyncio.to_thread(intent_resolver,
+                    s['message'], s.get('previous_intent') or {})
+                source='LLM'
+            else:
+                fields, missing = interpret(s['message'], s.get('previous_intent'))
+            fields, missing = validate_intent(fields, missing)
+        except (ValueError, TypeError, ValidationError):
+            # Invalid model output falls back to deterministic interpretation.
+            # Invalid user input still raises to the API for HTTP 422.
+            if intent_resolver is None:
+                raise
+            fields, missing = validate_intent(*interpret(s['message'],s.get('previous_intent')))
+            source='DETERMINISTIC_FALLBACK'
+        except Exception:
+            fields, missing = validate_intent(*interpret(s['message'],s.get('previous_intent')))
+            source='DETERMINISTIC_FALLBACK'
+        if not missing and location_validator is not None:
+            fields, missing = validate_intent(location_validator(dict(fields)))
+        return {'intent':fields,'missing':missing,'searched':False,'intent_source':source}
+
+    def choose(s: AgentState):
+        if s.get('missing'): return 'clarify'
+        return 'planning' if s.get('execute_search') else 'ready'
+
+    def clarify(s: AgentState):
+        return {'status':'NEEDS_INPUT','searched':False,
+                'explanation':'Please provide: '+', '.join(s['missing'])}
+
+    def ready(s: AgentState):
+        return {'status':'READY','searched':False,
+                'explanation':'Intent prepared. Search not executed.'}
+
+    def planning(s: AgentState):
+        """Planning-agent handoff: validate intent, delegate actual graph planning to V2.
+
+        This node does NOT invent topology, routes, inventory or fares.
+        """
+        fields, missing = validate_intent(s['intent'])
+        if missing:
+            return {'status': 'NEEDS_INPUT', 'missing': missing, 'searched': False}
+        return {'intent': fields, 'status': 'PLANNED'}
+
+    async def research(s: AgentState):
+        if search is None:
+            return {'status':'SEARCH_FAILED','searched':False,
+                    'http_status':503,'error':'Guarded V2 search is not configured'}
+        try:
+            response=await search(dict(s['intent']))
+            if not isinstance(response,dict):
+                return {'status':'SEARCH_FAILED','searched':True,
+                        'http_status':502,'error':'Invalid V2 search response'}
+            if response.get('_routewise_search_error'):
+                return {'status':'SEARCH_FAILED','searched':True,
+                        'http_status':response.get('http_status',502),
+                        'error':str(response.get('detail','V2 search failed'))[:500]}
+            return {'status':'RESULTS','searched':True,'result':response}
+        except Exception:
+            return {'status':'SEARCH_FAILED','searched':True,
+                    'http_status':502,'error':'V2 search invocation failed'}
+
+    def recommend(s: AgentState):
+        # Only authoritative V2 evidence, never invented options.
+        return {'explanation':explain(s['result'])}
+
+    g=StateGraph(AgentState)
+    for name,fn in [('intent',intent_node),('clarify',clarify),('ready',ready),
+                    ('planning',planning),('research',research),('recommend',recommend)]:
+        g.add_node(name,fn)
+    g.add_edge(START,'intent')
+    g.add_conditional_edges('intent',choose,
+        {'clarify':'clarify','ready':'ready','planning':'planning'})
+    g.add_conditional_edges('planning',
+        lambda s: 'research' if s.get('status') == 'PLANNED' else 'end',
+        {'research':'research','end':END})
+    g.add_edge('clarify',END)
+    g.add_edge('ready',END)
+    g.add_conditional_edges('research',
+        lambda s:'recommend' if s.get('status')=='RESULTS' else 'end',
+        {'recommend':'recommend','end':END})
+    g.add_edge('recommend',END)
+    return g.compile()
+
+async def run_agent(message, previous=None, *, execute_search=False,
+                    search=None, intent_resolver=None, location_validator=None):
+    graph=build_unified_graph(search=search,intent_resolver=intent_resolver,
+                              location_validator=location_validator)
+    return await graph.ainvoke({'message':message,'previous_intent':previous or {},
+                                'execute_search':execute_search})

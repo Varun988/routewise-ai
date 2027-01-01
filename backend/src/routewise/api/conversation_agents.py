@@ -1,58 +1,87 @@
+from routewise.core.config import get_settings
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from routewise.conversation_agents import Sessions, interpret, explain
+from routewise.agent_intent_schema import validate_intent
 
 router=APIRouter(prefix='/api/v1/agent',tags=['conversation-agents'])
-sessions=Sessions()
+from routewise.session_store import SQLiteSessions
+from routewise.core.config import get_settings
+_session_settings = get_settings()
+sessions = (SQLiteSessions(_session_settings.routewise_agent_session_db,
+           ttl_seconds=_session_settings.routewise_agent_session_ttl_seconds)
+           if _session_settings.routewise_agent_session_db else Sessions())
 class Chat(BaseModel):
     message: str=Field(min_length=1,max_length=2000)
     session_id: str|None=None
     execute_search: bool=False
 
 @router.post('/chat')
-async def chat(payload:Chat, request:Request):
-    if payload.session_id and payload.session_id not in sessions.data:
-        raise HTTPException(404,'Unknown session')
-    try: fields,missing=resolve_chat_intent(payload.message,sessions.read(payload.session_id))
-    except (ValueError,TypeError) as exc: raise HTTPException(422,str(exc)) from exc
-    key=sessions.save(payload.session_id,fields)
-    if missing:
-        return {'session_id':key,'status':'NEEDS_INPUT','missing':missing,'intent':fields,'searched':False}
-    if not payload.execute_search:
-        return {'session_id':key,'status':'READY','intent':fields,'searched':False}
-    # Both paths delegate exclusively to the existing guarded V2 API.
-    import os
+async def chat(payload: Chat, request: Request):
+    if payload.session_id and not sessions.exists(payload.session_id):
+        raise HTTPException(404, 'Unknown session')
+
+    from routewise.core.config import get_settings
+    from routewise.unified_agent_workflow import run_agent
+    from pydantic import ValidationError
     import httpx
+    settings = get_settings()
+
     async def guarded_v2(intent):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=request.app),
                                      base_url='http://routewise.local', timeout=120) as client:
             response = await client.post('/api/v1/search-v2', json=intent)
         if response.status_code != 200:
-            return {'_routewise_search_error': True,
-                    'http_status': response.status_code,
-                    'detail': response.text[:500]}
+            return {'_routewise_search_error':True,'http_status':response.status_code,
+                    'detail':response.text[:500]}
         return response.json()
 
-    if os.getenv('ROUTEWISE_AGENT_RESEARCH_GRAPH_ENABLED') == '1':
-        from routewise.agent_research_graph import run_research
-        state = await run_research(fields, guarded_v2)
-        if state['status'] != 'RESULTS':
-            return {'session_id': key, 'status': 'SEARCH_FAILED',
-                    'http_status': state.get('http_status', 502),
-                    'detail': state.get('error', 'V2 search failed'),
-                    'searched': state.get('searched', False)}
-        return {'session_id': key, 'status': 'RESULTS', 'intent': fields,
-                'explanation': state['explanation'], 'result': state['result'],
-                'searched': True}
+    resolver=None
+    if settings.routewise_langgraph_enabled and settings.routewise_groq_enabled:
+        from routewise.groq_intent import GroqIntentResolver
+        resolver=GroqIntentResolver()
+    def validate_locations(fields):
+        cfg = getattr(request.app.state, 'routewise_v2', None)
+        registry = getattr(cfg, 'registry', None)
+        if registry is None:
+            return fields
+        for key in ('origin', 'destination'):
+            name = fields.get(key)
+            if not name:
+                continue
+            try:
+                city_key = registry.city(name)
+            except ValueError:
+                fields.pop(key, None)
+            else:
+                fields[key] = next((stop.city for stop in registry.stops
+                                    if stop.city.casefold() == city_key), name)
+        return fields
 
-    # Backward-compatible behavior when the research graph flag is disabled.
-    result = await guarded_v2(fields)
-    if isinstance(result, dict) and result.get('_routewise_search_error'):
-        return {'session_id': key, 'status': 'SEARCH_FAILED',
-                'http_status': result['http_status'], 'detail': result['detail']}
-    return {'session_id': key, 'status': 'RESULTS', 'intent': fields,
-            'explanation': explain(result), 'result': result, 'searched': True}
+    try:
+        state=await run_agent(payload.message,sessions.read(payload.session_id),
+                              execute_search=payload.execute_search,
+                              search=guarded_v2 if payload.execute_search else None,
+                              intent_resolver=resolver,
+                              location_validator=validate_locations)
+    except (ValueError,TypeError,ValidationError) as exc:
+        raise HTTPException(422,str(exc)) from exc
 
+    key=sessions.save(payload.session_id,state['intent'])
+    response={'session_id':key,'status':state['status'],
+              'intent':state['intent'],'searched':state.get('searched',False),
+              'intent_source':state.get('intent_source','DETERMINISTIC')}
+    if state.get('missing'):
+        response['missing']=state['missing']
+    if state['status'] in ('READY','NEEDS_INPUT'):
+        response['explanation']=state.get('explanation','')
+    if state['status']=='RESULTS':
+        response['result']=state['result']
+        response['explanation']=state['explanation']
+    elif state['status']=='SEARCH_FAILED':
+        response['http_status']=state.get('http_status',502)
+        response['detail']=state.get('error','V2 search failed')
+    return response
 
 def resolve_chat_intent(message, previous):
     """Opt-in LangGraph intent stage with deterministic fail-closed fallback.
@@ -60,13 +89,13 @@ def resolve_chat_intent(message, previous):
     No graph research callback is provided and execute_search is always False.
     """
     import os
-    if os.getenv('ROUTEWISE_LANGGRAPH_ENABLED') != '1':
+    if not get_settings().routewise_langgraph_enabled:
         return interpret(message, previous)
     state = {'message': message, 'previous_intent': previous or {}, 'execute_search': False}
     try:
         from routewise.langgraph_workflow import build_graph
         resolver = None
-        if os.getenv('ROUTEWISE_GROQ_ENABLED') == '1':
+        if get_settings().routewise_groq_enabled:
             from routewise.groq_intent import GroqIntentResolver
             resolver = GroqIntentResolver()
         result = build_graph(intent_resolver=resolver).invoke(state)

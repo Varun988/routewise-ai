@@ -1,34 +1,79 @@
+# ==========================================
+# RouteWise AI - Git Ignore
+# ==========================================
+
+# Python
 __pycache__/
 *.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+
+# Virtual environments
 .venv/
+venv/
+env/
+ENV/
+
+# Environment configuration and secrets
 .env
 .env.*
 !.env.example
-.pytest_cache/
-*.egg-info/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python build artifacts
 build/
 dist/
-.coverage
-
-# Local synthetic graph snapshots
-backend/data/*.sqlite
-
-# Frontend dependencies
-node_modules/
-frontend/dist/
-frontend/.vite/
+*.whl
 
 # Local databases
 *.sqlite
 *.sqlite3
 *.db
+*.db-journal
+*.db-shm
+*.db-wal
 
-# Local secrets
-*.pem
-*.key
+# RouteWise local graph snapshots
+backend/data/*.sqlite
 
-# IDE and OS
-.DS_Store
-.vscode/*.tsbuildinfo
-frontend/src/App.v063.backup.tsx.txt
+# RouteWise upgrade backups
+backend/milestone*_backup_*/
+backend/*_backup_*/
 *.bak
+*.backup
+*.backup.*
+*.pre_*
+*.before_*
+
+# Frontend dependencies and build output
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+*.log

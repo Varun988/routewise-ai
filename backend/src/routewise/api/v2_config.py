@@ -3,6 +3,7 @@
 Only trusted local JSON files may supply topology and stop metadata. No live
 adapters, booking or provider access are configured here.
 """
+from routewise.core.config import get_settings
 import json
 import os
 from pathlib import Path
@@ -32,7 +33,7 @@ def load_v2_config(path):
         raise V2ConfigurationError('Missing or oversized v2 configuration')
     try:
         data = json.loads(file.read_text(encoding='utf-8'))
-        if not isinstance(data, dict) or (set(data) != {'version','stops','edges','transfers'} and not (os.getenv('ROUTEWISE_MULTI_TERMINAL_ENABLED') == '1' and set(data) == {'version','stops','edges','transfers','aliases'})):
+        if not isinstance(data, dict) or (set(data) != {'version','stops','edges','transfers'} and not (get_settings().routewise_multi_terminal_enabled and set(data) == {'version','stops','edges','transfers','aliases'})):
             raise V2ConfigurationError('Invalid v2 configuration fields')
         stops = tuple(Stop(**row) for row in _records(data,'stops',10000))
         edges = tuple(NetworkEdge(**row) for row in _records(data,'edges',10000))
@@ -42,7 +43,7 @@ def load_v2_config(path):
         for edge in edges:
             if edge.origin.strip().casefold() not in cities or edge.destination.strip().casefold() not in cities:
                 raise V2ConfigurationError('Edge references unknown city')
-            if os.getenv('ROUTEWISE_MULTI_TERMINAL_ENABLED') == '1':
+            if get_settings().routewise_multi_terminal_enabled:
                 registry.candidates(edge.origin,edge.mode.strip().upper())
                 registry.candidates(edge.destination,edge.mode.strip().upper())
             else:
@@ -56,7 +57,7 @@ def load_v2_config(path):
 
 def configure_v2_from_env(app):
     """No-op unless explicitly configured; never turns on live providers."""
-    value = os.getenv('ROUTEWISE_V2_CONFIG_PATH')
+    value = get_settings().routewise_v2_config_path
     if not value:
         return False
     app.state.routewise_v2 = load_v2_config(value)
