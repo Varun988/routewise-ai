@@ -103,3 +103,25 @@ def test_unreviewed_point_cannot_create_v2_route(setup):
     assert response.status_code == 200, response.text
     assert response.json()['routes'] == []
     assert 'quote' not in ops
+
+
+# ABHIBUS_4F_TERMINAL_TEST
+def test_4f_exact_reviewed_terminal_mappings():
+    import json
+    from pathlib import Path
+    import pytest
+    from routewise.location_registry import LocationRegistry, Stop, LocationResolutionError
+    from routewise.bus_identity_bridge import BusPointResolver, BusIdentityError
+    base = Path(__file__).resolve().parents[1] / 'data/external/multimodal_research'
+    n = json.loads((base / 'v2_mixed_mode_candidate.json').read_text())
+    b = json.loads((base / 'v2_reviewed_bus.json').read_text())
+    reg = LocationRegistry(n['version'], tuple(Stop(**s) for s in n['stops']))
+    resolver = BusPointResolver(reg, {(x['city'], x['point']): x['stop_id'] for x in b['point_mappings']})
+    for x in b['point_mappings']:
+        assert resolver.resolve(x['city'], x['point']) == reg.stop(x['stop_id']).provider_code
+        with pytest.raises(BusIdentityError):
+            resolver.resolve(x['city'], x['point'] + ' nearby')
+    assert reg.stop('bus:BLR:MADIWALA_BP').mode == 'BUS'
+    assert reg.stop('bus:HYD:KPHB_COLONY_METRO').mode == 'BUS'
+    with pytest.raises(LocationResolutionError):
+        reg.resolve_unique('Bengaluru', 'BUS')

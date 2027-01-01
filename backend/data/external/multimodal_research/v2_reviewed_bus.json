@@ -20,6 +20,16 @@
       "city": "Hyderabad",
       "point": "KPHB - KPHB Bus Stop, Pillar No. 745, Towards Ameerpet Road",
       "stop_id": "bus:HYD:KPHB"
+    },
+    {
+      "city": "Bengaluru",
+      "point": "Madiwala (In front of Bharath Petroleum/Police station (Law & Order Madiwala Police Station), Madiwala (Near Bharat Petrol Station towards Silk Board))",
+      "stop_id": "bus:BLR:MADIWALA_BP"
+    },
+    {
+      "city": "Hyderabad",
+      "point": "KPHB Colony Metro Station (Near Remedy Hospital, FOOT OVER BRIDGE , Towards JNTU)",
+      "stop_id": "bus:HYD:KPHB_COLONY_METRO"
     }
   ]
 }

@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "status": "PENDING_HUMAN_LOCATION_REVIEW",
+  "status": "USER_CONFIRMED_OFFLINE_IDENTITY_MAPPING",
   "source": "ABHIBUS_MCP_SEAT_LAYOUT_PROVIDER_TEXT_UNVERIFIED",
   "journey": {
     "origin": "Bengaluru",
     "destination": "Hyderabad",
     "date": "2027-01-05"
   },
-  "caution": "Proposed new stop IDs are NOT verified physical identities. No existing IDs may be aliased or overwritten without review.",
+  "caution": "User-confirmed location only; no independent geospatial or provider verification.",
   "proposed_points": [
     {
       "city": "Bengaluru",
@@ -17,12 +17,14 @@
       "provider_address": "In front of Bharath Petroleum/Police station (Law & Order Madiwala Police Station), Madiwala (Near Bharat Petrol Station towards Silk Board)",
       "provider_time": "5:30 PM",
       "proposed_stop_id": "bus:BLR:MADIWALA_BP",
-      "review_status": "UNREVIEWED",
+      "review_status": "USER_CONFIRMED_NOT_INDEPENDENTLY_VERIFIED",
       "review_questions": [
         "Confirm exact physical boarding point and access side.",
         "Determine whether it is distinct from existing bus:BLR:MADIWALA.",
         "Confirm approved registry stop ID and provider code."
-      ]
+      ],
+      "approved_stop_id": "bus:BLR:MADIWALA_BP",
+      "approved_provider_code": "ABHIBUS_BLR_MADIWALA_BP"
     },
     {
       "city": "Hyderabad",
@@ -32,12 +34,14 @@
       "provider_address": "Near Remedy Hospital, FOOT OVER BRIDGE , Towards JNTU",
       "provider_time": "6:35 AM",
       "proposed_stop_id": "bus:HYD:KPHB_COLONY_METRO",
-      "review_status": "UNREVIEWED",
+      "review_status": "USER_CONFIRMED_NOT_INDEPENDENTLY_VERIFIED",
       "review_questions": [
         "Confirm exact physical dropping point and direction.",
         "Determine whether it is distinct from existing bus:HYD:KPHB.",
         "Confirm approved registry stop ID and provider code."
-      ]
+      ],
+      "approved_stop_id": "bus:HYD:KPHB_COLONY_METRO",
+      "approved_provider_code": "ABHIBUS_HYD_KPHB_COLONY_METRO"
     }
   ],
   "activation_allowed": false

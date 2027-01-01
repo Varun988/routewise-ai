@@ -84,6 +84,20 @@
       "mode": "BUS",
       "provider_code": "ABHIBUS_HYD_KPHB",
       "label": "KPHB - KPHB Bus Stop, Pillar No. 745, Towards Ameerpet Road"
+    },
+    {
+      "stop_id": "bus:BLR:MADIWALA_BP",
+      "city": "Bengaluru",
+      "mode": "BUS",
+      "provider_code": "ABHIBUS_BLR_MADIWALA_BP",
+      "label": "Madiwala"
+    },
+    {
+      "stop_id": "bus:HYD:KPHB_COLONY_METRO",
+      "city": "Hyderabad",
+      "mode": "BUS",
+      "provider_code": "ABHIBUS_HYD_KPHB_COLONY_METRO",
+      "label": "KPHB Colony Metro Station"
     }
   ],
   "edges": [
