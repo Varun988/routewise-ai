@@ -5,6 +5,27 @@ from uuid import uuid4
 CITIES={'bangalore':'Bengaluru','bengaluru':'Bengaluru','delhi':'Delhi','hyderabad':'Hyderabad','mumbai':'Mumbai','ahmedabad':'Ahmedabad','chennai':'Chennai','pune':'Pune','kolkata':'Kolkata'}
 MODES={'TRAIN','BUS','FLIGHT'}
 
+_MONTHS = {'jan':1,'feb':2,'mar':3,'apr':4,'may':5,'jun':6,'jul':7,'aug':8,'sep':9,'oct':10,'nov':11,'dec':12}
+_MONTH_PATTERN = r'january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec'
+
+def _parse_natural_date(message):
+    """Accept explicit day-month-year or month-day-year, without guessing year."""
+    day_first = re.search(
+        rf'(?<!\w)(?P<day>\d{{1,2}})(?:st|nd|rd|th)?\s+(?P<month>{_MONTH_PATTERN})\.?\s*,?\s*(?P<year>20\d{{2}})(?!\d)',
+        message, re.IGNORECASE)
+    month_first = None if day_first else re.search(
+        rf'(?<!\w)(?P<month>{_MONTH_PATTERN})\.?\s+(?P<day>\d{{1,2}})(?:st|nd|rd|th)?\s*,?\s*(?P<year>20\d{{2}})(?!\d)',
+        message, re.IGNORECASE)
+    match = day_first or month_first
+    if not match:
+        return None
+    token = match.group('month').lower().rstrip('.')
+    month = 9 if token == 'sept' else _MONTHS[token[:3]]
+    try:
+        return date(int(match.group('year')), month, int(match.group('day'))).isoformat()
+    except ValueError as exc:
+        raise ValueError('Invalid date') from exc
+
 def interpret(message, previous=None, today=None):
     if not isinstance(message,str) or not 0<len(message.strip())<=2000: raise ValueError('Invalid message')
     f=dict(previous or {}); s=message.lower(); today=today or date.today()
@@ -13,6 +34,8 @@ def interpret(message, previous=None, today=None):
     if match: f.update(origin=CITIES[match.group(1)],destination=CITIES[match.group(2)])
     match=re.search(r'\b(20\d{2}-\d{2}-\d{2})\b',s)
     if match: f['departure_date']=match.group(1)
+    elif (natural_date := _parse_natural_date(s)) is not None:
+        f['departure_date']=natural_date
     elif 'tomorrow' in s: f['departure_date']=(today+timedelta(days=1)).isoformat()
     elif 'today' in s: f['departure_date']=today.isoformat()
     # Budget refinement and explicit removal.
