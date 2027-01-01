@@ -10,6 +10,10 @@ from routewise.graph_discovery import NetworkEdge
 from routewise.location_registry import LocationRegistry, Stop
 from test_api_three_mode_v0126 import config, call, at
 
+from routewise.transfer_feasibility import LocalTransfer
+from routewise.option_previews import OptionPreview
+from routewise.multimodal import Mode
+
 
 def _shift_bus(cfg, hour, minute=0):
     original = cfg.bus_search
@@ -96,3 +100,73 @@ def test_cheaper_direct_flight_beats_multimodal():
     assert routes[0]['total_fare_paise'] == 400000
     assert any(len(route['legs']) == 3 and route['total_fare_paise'] == 565000
                for route in routes)
+
+
+# ROUTEWISE_V2_TRAIN_FLIGHT_ACCEPTANCE_2027
+# Synthetic offline inventory. No provider calls, booking or fare claims.
+def _train_flight_config(*, transfer=True, flight_hour=17, rail=True, flight=True):
+    base = config()
+    stops = base.registry.stops + (
+        Stop('air:AMD', 'Ahmedabad', 'FLIGHT', 'AMD', 'Ahmedabad Airport'),
+    )
+    links = (LocalTransfer('rail:ADI', 'air:AMD', 60, 15000),) if transfer else ()
+    registry = LocationRegistry('v2-train-flight-offline', stops, transfers=links)
+    edges = (
+        NetworkEdge('Delhi', 'Ahmedabad', 'TRAIN', 100000, 360),
+        NetworkEdge('Ahmedabad', 'Bengaluru', 'FLIGHT', 300000, 120),
+    )
+    def flight_adapter(*, origin, destination, journey_date):
+        if (origin, destination) != ('AMD', 'BLR'):
+            return ()
+        return (OptionPreview(Mode.FLIGHT, 'KIWI_MCP', 'TEST_AMD_BLR',
+                              'AMD', 'BLR', at(20, flight_hour), at(20, 19),
+                              300000, at(19, 10), availability_status='UNCONFIRMED'),)
+    return replace(base, registry=registry, edges=edges, bus_search=None,
+                   rail_search=base.rail_search if rail else None,
+                   flight_search=flight_adapter if flight else None)
+
+
+def test_train_flight_v2_exact_transfer_and_fare():
+    response = call(_train_flight_config())
+    assert response.status_code == 200, response.text
+    routes = response.json()['routes']
+    assert routes, response.json()
+    route = routes[0]
+    assert [leg['mode'] for leg in route['legs']] == ['TRAIN', 'FLIGHT']
+    assert [(leg['origin_stop'], leg['destination_stop']) for leg in route['legs']] == [
+        ('rail:NDLS', 'rail:ADI'), ('air:AMD', 'air:BLR')]
+    assert route['total_fare_paise'] == 415000
+    assert route['duration_minutes'] == 780
+    assert route['local_transfers'] == [{
+        'origin_stop': 'rail:ADI', 'destination_stop': 'air:AMD',
+        'duration_minutes': 60, 'fare_paise': 15000}]
+    assert route['verified_itinerary'] is False
+    assert response.json()['booking_guaranteed'] is False
+
+
+def test_train_flight_v2_missing_transfer_fails_closed():
+    response = call(_train_flight_config(transfer=False))
+    assert response.status_code == 200, response.text
+    assert response.json()['routes'] == []
+
+
+def test_train_flight_v2_short_connection_fails_closed():
+    # Train arrives 12:00. Required gap: 15 exit + 60 transfer + 120
+    # boarding + 30 margin = 225 min. A 15:00 flight is too early.
+    response = call(_train_flight_config(flight_hour=15))
+    assert response.status_code == 200, response.text
+    assert response.json()['routes'] == []
+
+
+def test_train_flight_v2_missing_flight_adapter_fails_closed():
+    response = call(_train_flight_config(flight=False))
+    assert response.status_code == 200, response.text
+    assert response.json()['routes'] == []
+    assert response.json()['complete'] is False
+
+
+def test_train_flight_v2_missing_rail_adapter_fails_closed():
+    response = call(_train_flight_config(rail=False))
+    assert response.status_code == 200, response.text
+    assert response.json()['routes'] == []
+    assert response.json()['complete'] is False

@@ -28,6 +28,7 @@ class ExecutionReport:
     skipped: int
     failed: int
     truncated: bool
+    rail_discovery: tuple = ()
 
 
 def execute_query_plan(plan: QueryPlan, guard: ProviderGuard, *,

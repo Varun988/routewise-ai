@@ -5,7 +5,7 @@ must be explicit station codes, not city names. No implicit station mapping.
 The caller owns planner credit controls and supplies a per-search ID factory.
 """
 from datetime import date, datetime
-from .provider_adapters import make_rail_search
+from .provider_adapters import make_rail_search, effective_rail_rac
 from .providers.rail_compare import compare_rail
 from .providers.rail_http import station, token
 
@@ -55,16 +55,19 @@ def make_planned_rail_search(planner, search_id_factory, *,
             discovery=discover_from_file(community_dataset_path,origin=source,
                 destination=target,journey_date=journey_date,max_candidates=max_candidates)
             explicit_candidates=tuple(c.train_number for c in discovery.candidates)
-        return compare_rail(planner, search_id, origin=source, destination=target,
+        comparison = compare_rail(planner, search_id, origin=source, destination=target,
                             travel_date=journey_date, travel_class=travel_class,
                             quota=quota, max_candidates=max_candidates,
-                            allow_rac=allow_rac,
+                            allow_rac=effective_rail_rac(allow_rac),
                             require_cancellation=require_cancellation,
                             cancellation_snapshot=cancellation_snapshot,
                             cancellation_now=cancellation_now,
                             fetch_cancellation=False,
                             allow_indicative_fares=allow_indicative_fares,
                             **({'candidate_numbers':explicit_candidates,'diagnostic_categories':True} if community_dataset_path is not None else {}))
+        from .rail_lookup_trace import record_comparison
+        record_comparison(comparison)
+        return comparison
 
     # The v0.11.1 bridge rejects stale quotes and incomplete comparisons.
     return make_rail_search(compare, allow_rac=allow_rac,

@@ -75,7 +75,10 @@ def run(*, items=None, reg=None, prefs=None, failed=0):
         result=search_located_network(edges(),registry=reg,origin='A',
             destination='D',journey_date=DAY,
             guard=ProviderGuard({'kiwi':GuardPolicy()},enabled=False),
-            preferences=prefs)
+            preferences=prefs,
+            rail_search=lambda **kwargs: (),
+            bus_search=lambda **kwargs: (),
+            flight_search=lambda **kwargs: ())
     return result,captured
 
 

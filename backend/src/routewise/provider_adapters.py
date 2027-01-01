@@ -6,6 +6,25 @@ An incomplete rail comparison fails closed because the v0.10.9 coordinator canno
 represent per-adapter partial results. No nationwide completeness is claimed.
 """
 from datetime import date, datetime
+from contextvars import ContextVar
+from contextlib import contextmanager
+
+# ROUTEWISE_V2_REQUEST_SCOPED_RAC_2027
+_request_allow_rac = ContextVar('routewise_rail_allow_rac', default=None)
+
+@contextmanager
+def rail_rac_request_scope(allow_rac):
+    if type(allow_rac) is not bool:
+        raise ValueError('Boolean RAC preference required')
+    token = _request_allow_rac.set(allow_rac)
+    try:
+        yield
+    finally:
+        _request_allow_rac.reset(token)
+
+def effective_rail_rac(default):
+    requested = _request_allow_rac.get()
+    return default if requested is None else requested
 from .providers.rail_compare import RailComparison
 from .providers.abhibus_quote import BusSeatQuote
 from .providers.preview_bridges import (
@@ -101,7 +120,7 @@ def make_rail_search(compare, *, allow_rac=False, allow_indicative_fares=False):
                 raise RailFareFreshnessUnverified('Rail fare freshness unverified')
             raise _classify_rail_incompleteness(comparison,batch)('Rail comparison incomplete; results withheld')
         previews = tuple(batch.previews)
-        if not allow_rac:
+        if not effective_rail_rac(allow_rac):
             previews = tuple(p for p in previews if p.availability_status != 'RAC')
         return previews
     return search

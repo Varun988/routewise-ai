@@ -151,6 +151,11 @@ def test_waitlisted_train_not_returned():
     data = response.json()
 
     assert data["returned_count"] == 0
+    assert any(row.get('availability_category') == 'WAITLIST'
+               and row.get('availability_exclusion') == 'WAITLIST'
+               for row in data['rail_discovery'] if row['kind'] == 'TRAIN')
+    assert data['search_coverage']['failed_queries'] == 0
+    assert data['provider_coverage']['outcome_counts'] == {'NO_ELIGIBLE_INVENTORY': 1}
     assert config.guard.total["rail"] == 1
 
 
@@ -169,7 +174,48 @@ def test_rac_train_not_returned():
     data = response.json()
 
     assert data["returned_count"] == 0
+    assert data['search_coverage']['failed_queries'] == 0
+    assert data['provider_coverage']['outcome_counts'] == {'NO_ELIGIBLE_INVENTORY': 1}
+    assert any(r.get('availability_exclusion') == 'RAC_NOT_ALLOWED'
+               for r in data['rail_discovery'] if r['kind'] == 'TRAIN')
     assert config.guard.total["rail"] == 1
+
+
+# ROUTEWISE_V2_REQUEST_SCOPED_RAC_2027
+
+def test_rac_request_opt_in_reaches_v2():
+    fake = FakeRail(status='RAC 5', kind='RAC')
+    app, _ = make_app(fake)
+    response = TestClient(app).post('/api/v1/search-v2', json={
+        'origin': 'Narkatiaganj', 'destination': 'Anand Vihar',
+        'departure_date': TRAVEL_DATE.isoformat(), 'max_transfers': 0,
+        'allow_rac': True})
+    assert response.status_code == 200, response.text
+    assert any(leg['availability'] == 'RAC'
+               for route in response.json()['routes'] for leg in route['legs'])
+
+
+def test_waitlist_excluded_even_with_rac_opt_in():
+    fake = FakeRail(status='GNWL271/WL140', kind='WAITLIST')
+    app, _ = make_app(fake)
+    response = TestClient(app).post('/api/v1/search-v2', json={
+        'origin': 'Narkatiaganj', 'destination': 'Anand Vihar',
+        'departure_date': TRAVEL_DATE.isoformat(), 'max_transfers': 0,
+        'allow_rac': True})
+    assert response.status_code == 200, response.text
+    assert response.json()['routes'] == []
+
+
+def test_rac_request_scope_does_not_leak():
+    from routewise.provider_adapters import effective_rail_rac
+    fake = FakeRail(status='RAC 5', kind='RAC')
+    app, _ = make_app(fake)
+    response = TestClient(app).post('/api/v1/search-v2', json={
+        'origin': 'Narkatiaganj', 'destination': 'Anand Vihar',
+        'departure_date': TRAVEL_DATE.isoformat(), 'max_transfers': 0,
+        'allow_rac': True})
+    assert response.status_code == 200, response.text
+    assert effective_rail_rac(False) is False
 
 
 def test_cached_availability_not_returned():

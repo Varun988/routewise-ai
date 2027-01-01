@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from routewise.graph_discovery import NetworkEdge
 from routewise.location_registry import LocationRegistry, LocationResolutionError
 from routewise.provider_guard import ProviderGuard
+from routewise.provider_adapters import rail_rac_request_scope
 from routewise.journey_preferences import TravelPreferences
 from routewise.multimodal import Mode
 from routewise.provider_topology_discovery import search_with_topology_source
@@ -122,7 +123,7 @@ def search_v2(body: V2Request, request: Request):
                               arrive_by=body.arrive_by)
     try:
         from routewise.api.system_a_integration import search_with_system_a
-        with config.guard.search_scope('v2-' + uuid4().hex):
+        with config.guard.search_scope('v2-' + uuid4().hex), rail_rac_request_scope(body.allow_rac):
             topology, candidates, result = search_with_system_a(
                 config.edges, system_a_db=getattr(request.app.state, "routewise_system_a_db", None), origin=body.origin, destination=body.destination,
                 journey_date=body.departure_date, registry=config.registry,
@@ -152,6 +153,9 @@ def search_v2(body: V2Request, request: Request):
             'execution_truncated': result.execution.truncated,
             'optimality_guaranteed': False,
         },
+        # Non-routable observations. Only existing validated comparison stages
+        # may contribute; absent records do not mean no trains operate.
+        'rail_discovery': list(result.execution.rail_discovery),
         'provider_coverage': {
             'planned_modes': sorted({q.mode for q in result.plan.queries}),
             'successful_modes': sorted({o.query.mode for o in result.execution.outcomes if o.status == 'OK'}),
