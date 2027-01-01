@@ -49,6 +49,8 @@ class RouteWiseSettings(BaseSettings):
     routewise_ledger_credits_daily: int = Field(60, ge=1, le=10000)
     routewise_ledger_calls_monthly: int = Field(600, ge=1, le=100000)
     routewise_ledger_credits_monthly: int = Field(600, ge=1, le=100000)
+    # ROUTEWISE_AGENT_C5_1: maximum SDK calls during one HTTP agent request.
+    routewise_groq_calls_per_turn: int = Field(3, ge=1, le=3)
     routewise_groq_timeout_seconds: int = Field(20, ge=1, le=120)
     routewise_groq_max_completion_tokens: int = Field(300, ge=1, le=4096)
 

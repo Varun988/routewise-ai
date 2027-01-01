@@ -187,6 +187,9 @@ def evidence_question(message):
     """Narrow, deterministic result-question detection; never treat refinements as questions."""
     if not isinstance(message,str):return None
     s=message.strip().lower()
+    # ROUTEWISE_AGENT_C4_FIX: common natural wording; evidence-only, never a search.
+    match=re.fullmatch(r'why (?:did you|was|is) (?:leave out|exclude|reject) (?:the )?(?:train )?([0-9]{5})\??',s)
+    if match:return ('train',match.group(1))
     if re.fullmatch(r'(?:why (?:was|is) )?(?:train )?([0-9]{5}) (?:excluded|rejected|waitlisted)\??',s):
         return ('train',re.search(r'[0-9]{5}',s).group())
     if re.fullmatch(r'why (?:was|is) train ([0-9]{5}) (?:excluded|rejected)\??',s):
@@ -197,6 +200,15 @@ def evidence_question(message):
         return ('cheapest',None)
     if re.fullmatch(r'(?:were|was) (?:any )?providers? (?:unavailable|failed)\??',s):
         return ('providers',None)
+    # ROUTEWISE_AGENT_C2: additional bounded evidence questions.
+    if re.fullmatch(r'(?:which|what) (?:was|is) (?:the )?fastest (?:route|journey|option)\??',s):
+        return ('fastest',None)
+    if re.fullmatch(r'(?:how much (?:more|less) expensive (?:was|is) (?:the )?second (?:route|journey|option)|what (?:was|is) (?:the )?fare difference between (?:the )?first (?:and|&) second (?:routes|journeys|options))\??',s):
+        return ('fare_difference',None)
+    if re.fullmatch(r'(?:which|what) (?:transport )?modes? (?:were|was|are|is) used(?: in (?:the )?first (?:route|journey|option))?\??',s):
+        return ('modes',None)
+    if re.fullmatch(r'(?:what (?:information|data) (?:was|is) missing|(?:were|was) (?:any )?searches? (?:skipped|incomplete)|why (?:was|is) (?:the )?search incomplete)\??',s):
+        return ('coverage',None)
     return None
 
 def explain_evidence_question(message,evidence):
@@ -220,6 +232,42 @@ def explain_evidence_question(message,evidence):
         if not priced:return 'No priced recommended route is available in the stored search evidence.'
         fare,index=min(priced)
         return f'Among the stored recommended routes, route {index} has the lowest listed fare: INR {fare/100:,.2f}. Global optimality and booking are not guaranteed.'
+    # ROUTEWISE_AGENT_C2: use only stored V2 route facts.
+    routes=evidence.get('routes') if isinstance(evidence.get('routes'),list) else []
+    if kind=='fastest':
+        timed=[(r['duration_minutes'],i+1) for i,r in enumerate(routes)
+               if isinstance(r,dict) and type(r.get('duration_minutes')) is int and r['duration_minutes']>=0]
+        if not timed:return 'No journey duration is available in the stored recommended routes.'
+        duration,index=min(timed)
+        return f'Among the stored recommended routes, route {index} has the shortest listed duration: {duration//60}h {duration%60}m. This does not establish a globally fastest journey.'
+    if kind=='fare_difference':
+        if len(routes)<2 or not all(isinstance(x,dict) and type(x.get('total_fare_paise')) is int and x['total_fare_paise']>=0 for x in routes[:2]):
+            return 'The stored evidence does not contain two priced recommended routes to compare.'
+        delta=routes[1]['total_fare_paise']-routes[0]['total_fare_paise']
+        if delta==0:return 'The first two stored recommended routes have equal listed fares.'
+        direction='more' if delta>0 else 'less'
+        return f'The second stored recommended route costs INR {abs(delta)/100:,.2f} {direction} than the first. Fares are not guaranteed.'
+    if kind=='modes':
+        if not routes or not isinstance(routes[0],dict):
+            return 'No recommended journey legs are available in the stored evidence.'
+        legs=routes[0].get('legs')
+        if not isinstance(legs,list):return 'The stored first route has no leg information.'
+        modes=[x['mode'] for x in legs if isinstance(x,dict) and x.get('mode') in MODES]
+        if not modes:return 'No supported transport modes are documented for the first stored route.'
+        return 'The first stored recommended route uses: '+' -> '.join(modes)+'.'
+    if kind=='coverage':
+        coverage=evidence.get('search_coverage') if isinstance(evidence.get('search_coverage'),dict) else {}
+        warnings=evidence.get('warnings') if isinstance(evidence.get('warnings'),list) else []
+        pieces=[]
+        for key,label in [('planned_queries','planned'),('attempted_queries','attempted'),('skipped_queries','skipped'),('failed_queries','failed')]:
+            value=coverage.get(key)
+            if type(value) is int and value>=0:pieces.append(f'{value} {label} provider queries')
+        if pieces:
+            answer='Stored search coverage: '+', '.join(pieces)+'.'
+        else:
+            answer='The stored evidence does not contain query coverage counts.'
+        if warnings:answer+=' Search warnings were reported; see the structured results for their codes.'
+        return answer+' Missing provider results do not establish that no services exist.'
     counts=(evidence.get('provider_coverage') or {}).get('outcome_counts') or {}
     failed=counts.get('FAILED')
     if type(failed) is int:return f'The stored search reported {failed} failed provider query result(s). This does not establish that no tickets exist.'
@@ -241,7 +289,7 @@ def deterministic_classification(message, previous=None):
     if found:
         kind,ref=found
         return MessageClassification(message_type='EVIDENCE_QUESTION',
-            subject={'train':'TRAIN','cheapest':'ROUTE','providers':'PROVIDER'}[kind],
+            subject={'train':'TRAIN','cheapest':'ROUTE','fastest':'ROUTE','fare_difference':'ROUTE','modes':'ROUTE','coverage':'PROVIDER','providers':'PROVIDER'}[kind],
             reference_id=ref,confidence='HIGH')
     # Preserve existing deterministic interpretation for unrecognized messages.
     return MessageClassification(message_type='REFINE_SEARCH' if previous else 'NEW_SEARCH')

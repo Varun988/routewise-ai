@@ -1,32 +1,28 @@
 import {useState} from 'react';
+import SearchForm from './components/SearchForm';
 import AgentChat from './components/AgentChat';
 import JourneyResults from './components/JourneyResults';
-import SearchForm from './components/SearchForm';
 import {searchJourneys} from './services/api';
 import type {SearchRequest, SearchResult} from './types/api';
-export default function App() {
-  const [result, setResult] = useState<SearchResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  async function search(request: SearchRequest) {
-    setBusy(true); setError(''); setResult(null);
-    try {setResult(await searchJourneys(request));}
-    catch (cause) {setError(cause instanceof Error ? cause.message : 'Search failed.');}
-    finally {setBusy(false);}
-  }
-  return <main className="app-shell">
-    <header className="hero"><div className="brand">✦ RouteWise <span>AI</span></div>
-      <div className="hero-content"><p className="eyebrow">INDIA-FIRST JOURNEY DISCOVERY</p>
-        <h1>One journey. More possibilities.</h1>
-        <p>Compare train, bus, flight, and mixed-mode travel, with honest coverage and connection warnings.</p></div>
-    </header>
-    <div className="main-grid"><div className="left-column"><section className="panel">
-      <div className="section-heading"><div><h2>Plan a journey</h2><p>Set your preferences and search the V2 route engine.</p></div></div>
-      <SearchForm busy={busy} onSearch={search} /></section>
-      <AgentChat onResults={value => {setResult(value); setError('');}} /></div>
-      <div className="right-column">{error && <p role="alert" className="error panel">{error}</p>}
-        {busy && <div className="panel" role="status">Searching the configured network…</div>}
-        <JourneyResults result={result} /></div></div>
-    <footer>RouteWise AI · Journey discovery only · No booking or payment services</footer>
-  </main>;
+type Tab = 'home' | 'journey' | 'chat' | 'results' | 'about' | 'contact';
+const tabs: {id:Tab;label:string}[] = [{id:'home',label:'Home'},{id:'journey',label:'Plan journey'},{id:'chat',label:'AI assistant'},{id:'results',label:'Results'},{id:'about',label:'About'},{id:'contact',label:'Contact'}];
+export default function App(){
+ const [tab,setTab]=useState<Tab>('home');
+ const [result,setResult]=useState<SearchResult|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ async function search(request:SearchRequest){if(busy)return;setBusy(true);setError('');try{setResult(await searchJourneys(request));setTab('results');}catch(e){setError(e instanceof Error?e.message:'Search failed');}finally{setBusy(false);}}
+ return <div className="rw-app">
+  <header className="rw-header"><div className="rw-header-inner"><button type="button" className="rw-brand" onClick={()=>setTab('home')}><span className="rw-logo">✦</span>RouteWise <b>AI</b></button>
+   <nav aria-label="Main navigation" className="rw-nav">{tabs.map(t=><button type="button" key={t.id} className={tab===t.id?'rw-nav-link selected':'rw-nav-link'} aria-current={tab===t.id?'page':undefined} onClick={()=>setTab(t.id)}>{t.label}{t.id==='results'&&result?<small> {result.routes.length}</small>:null}</button>)}</nav></div></header>
+  <main className="rw-main">
+   {tab==='home'&&<><section className="rw-hero"><div className="rw-hero-text"><div className="rw-overline">INDIA-FIRST JOURNEY DISCOVERY</div><h1>Go further.<br/><span>Travel smarter.</span></h1><p>Compare trains, buses, flights and mixed-mode travel in one place. Discover practical options with honest coverage and connection warnings.</p><div className="rw-actions"><button type="button" className="rw-action" onClick={()=>setTab('journey')}>Plan a journey →</button><button type="button" className="rw-action-outline" onClick={()=>setTab('chat')}>Ask RouteWise AI →</button></div></div><div className="rw-hero-visual" aria-hidden="true"><div className="rw-circle one"/><div className="rw-circle two"/><div className="rw-ticket"><small>YOUR JOURNEY, YOUR WAY</small><strong>Train · Bus · Flight</strong><span>One search. More possibilities.</span><div className="rw-dots">● ━━━━━ ● ━━━━━ ●</div></div></div></section>
+   <section className="rw-cards" aria-label="Explore RouteWise"><button type="button" className="rw-card" onClick={()=>setTab('journey')}><span className="rw-icon">⌕</span><strong>Plan your journey</strong><span>Choose your route, date and travel preferences.</span><em>Start planning →</em></button><button type="button" className="rw-card" onClick={()=>setTab('chat')}><span className="rw-icon">✧</span><strong>AI travel assistant</strong><span>Ask naturally and refine your trip conversationally.</span><em>Start chatting →</em></button><button type="button" className="rw-card" onClick={()=>setTab('results')}><span className="rw-icon">≋</span><strong>Journey results</strong><span>Review fares, schedules, transfers and warnings.</span><em>See results →</em></button></section><p className="rw-disclaimer">RouteWise helps discover journeys. It does not sell tickets or guarantee availability, fares or connections.</p></>}
+   <section hidden={tab!=='journey'} className="rw-page"><div className="rw-heading"><span>SEARCH & COMPARE</span><h1>Plan your next journey</h1><p>Find options that fit your route, budget and travel preferences.</p></div><div className="rw-narrow"><div className="panel rw-form-panel"><SearchForm busy={busy} onSearch={search}/></div>{error&&<p role="alert" className="error">{error}</p>}</div></section>
+   <section hidden={tab!=='chat'} className="rw-page"><div className="rw-heading"><span>CONVERSATIONAL TRAVEL PLANNING</span><h1>Your AI travel assistant</h1><p>Ask a question, change preferences or explore an earlier result.</p></div><div className="rw-narrow rw-chat"><AgentChat onResults={value=>{setResult(value);setError('');}}/>{result&&<button type="button" className="rw-action rw-result-button" onClick={()=>setTab('results')}>View latest results →</button>}</div></section>
+   <section hidden={tab!=='results'} className="rw-page"><div className="rw-heading"><span>COMPARE OPTIONS</span><h1>Journey results</h1><p>See available previews, coverage and verification limits.</p></div><div className="rw-results"><JourneyResults result={result}/></div>{!result&&<div className="rw-center"><button type="button" className="rw-action" onClick={()=>setTab('journey')}>Plan a journey →</button></div>}</section>
+   {tab==='about'&&<section className="rw-page"><div className="rw-heading"><span>ABOUT THE PROJECT</span><h1>Travel planning, simplified.</h1><p>One journey. More possibilities.</p></div><div className="rw-info"><article className="panel"><h2>What is RouteWise?</h2><p>RouteWise AI is an India-focused journey discovery project that compares trains, buses, flights and mixed-mode routes.</p><p>It helps you explore practical alternatives without manually checking every possible intermediate city and provider.</p></article><article className="panel"><h2>How it works</h2><ol><li>Choose a destination, date and preferences.</li><li>Discover promising routes and query providers.</li><li>Compare fares, schedules and availability signals.</li><li>Review transfer and coverage warnings.</li></ol></article><article className="panel rw-info-wide"><h2>Transparent by design</h2><p>Results are travel previews, not confirmed bookings. Provider coverage may be incomplete. Self-managed connections and first/last-mile travel require independent verification. Synthetic demonstrations are labeled separately.</p></article></div></section>}
+   {tab==='contact'&&<section className="rw-page"><div className="rw-heading"><span>CONTACT & FEEDBACK</span><h1>Help shape RouteWise</h1><p>Suggestions about route coverage, usability and travel accuracy are welcome.</p></div><article className="panel rw-contact"><div className="rw-icon">✉</div><h2>Contact details coming soon</h2><p>A public contact email or feedback endpoint has not yet been configured. This page does not collect or send messages.</p><button type="button" className="rw-action" onClick={()=>setTab('about')}>Learn about RouteWise →</button></article></section>}
+  </main><footer className="rw-footer"><strong>✦ RouteWise AI</strong><span>India-focused journey discovery · Not a booking platform</span></footer>
+ </div>;
 }

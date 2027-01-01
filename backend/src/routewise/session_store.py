@@ -7,6 +7,9 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from uuid import uuid4
 
+class SessionConflict(RuntimeError):
+    pass
+
 class SQLiteSessions:
     def __init__(self, path, *, ttl_seconds=604800, clock=None):
         if not isinstance(ttl_seconds,int) or not 60 <= ttl_seconds <= 2592000:
@@ -19,6 +22,10 @@ class SQLiteSessions:
             db.execute('CREATE TABLE IF NOT EXISTS agent_sessions ('
                        'session_id TEXT PRIMARY KEY, intent_json TEXT NOT NULL, '
                        'expires_at TEXT NOT NULL, updated_at TEXT NOT NULL)')
+            # ROUTEWISE_AGENT_C5_2: migrate existing SQLite sessions in place.
+            cols={row[1] for row in db.execute('PRAGMA table_info(agent_sessions)')}
+            if 'revision' not in cols:
+                db.execute('ALTER TABLE agent_sessions ADD COLUMN revision INTEGER NOT NULL DEFAULT 1')
             db.execute('CREATE INDEX IF NOT EXISTS agent_sessions_expiry ON agent_sessions(expires_at)')
             db.execute('CREATE TABLE IF NOT EXISTS agent_search_evidence ('
                        'session_id TEXT PRIMARY KEY, intent_hash TEXT NOT NULL, '
@@ -48,19 +55,40 @@ class SQLiteSessions:
             row=db.execute('SELECT intent_json FROM agent_sessions WHERE session_id=?', (key,)).fetchone()
         return json.loads(row[0]) if row else {}
 
-    def save(self,key,fields):
+    # ROUTEWISE_AGENT_C5_2: read intent and revision from one SQLite snapshot.
+    def read_with_revision(self,key):
+        if not isinstance(key,str) or not re.fullmatch(r'[0-9a-f]{32}',key):return {},None
+        with closing(sqlite3.connect(self.path,timeout=15)) as db:
+            row=db.execute('SELECT intent_json,revision FROM agent_sessions '
+                           'WHERE session_id=? AND expires_at>?',(key,self._now().isoformat())).fetchone()
+        return (json.loads(row[0]),row[1]) if row else ({},None)
+
+    def save(self,key,fields,*,expected_revision=None):
         if not isinstance(fields,dict):raise ValueError('Intent must be a dictionary')
         data=json.dumps(fields,separators=(',',':'),sort_keys=True,allow_nan=False)
         if len(data.encode('utf-8'))>16384:raise ValueError('Session intent exceeds size limit')
+        if expected_revision is not None and (type(expected_revision) is not int or expected_revision<1):
+            raise ValueError('Invalid session revision')
         if key is not None and not self.exists(key):raise ValueError('Unknown or expired session')
         key=key or uuid4().hex
         now=self._now()
         with closing(sqlite3.connect(self.path,timeout=15)) as db:
             db.execute('BEGIN IMMEDIATE')
-            db.execute('INSERT INTO agent_sessions(session_id,intent_json,expires_at,updated_at) '
-                       'VALUES(?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET '
-                       'intent_json=excluded.intent_json,expires_at=excluded.expires_at,updated_at=excluded.updated_at',
-                       (key,data,(now+timedelta(seconds=self.ttl_seconds)).isoformat(),now.isoformat()))
+            expires=(now+timedelta(seconds=self.ttl_seconds)).isoformat()
+            if expected_revision is None:
+                # Preserve legacy direct-store callers, but still increment revision.
+                db.execute('INSERT INTO agent_sessions(session_id,intent_json,expires_at,updated_at,revision) '
+                           'VALUES(?,?,?,?,1) ON CONFLICT(session_id) DO UPDATE SET '
+                           'intent_json=excluded.intent_json,expires_at=excluded.expires_at,'
+                           'updated_at=excluded.updated_at,revision=agent_sessions.revision+1',
+                           (key,data,expires,now.isoformat()))
+            else:
+                cur=db.execute('UPDATE agent_sessions SET intent_json=?,expires_at=?,updated_at=?,revision=revision+1 '
+                               'WHERE session_id=? AND revision=? AND expires_at>?',
+                               (data,expires,now.isoformat(),key,expected_revision,now.isoformat()))
+                if cur.rowcount!=1:
+                    db.rollback()
+                    raise SessionConflict('Session was updated by another request')
             db.commit()
         return key
 
@@ -85,6 +113,12 @@ class SQLiteSessions:
                              (key,now.isoformat())).fetchone()
             if not valid:
                 raise ValueError('Unknown or expired session')
+            # ROUTEWISE_AGENT_C5_2: a delayed search must not write evidence
+            # after another request has changed the session intent.
+            current=db.execute('SELECT intent_json FROM agent_sessions WHERE session_id=?',(key,)).fetchone()
+            if current is None or _evidence_intent_hash(json.loads(current[0]))!=identity:
+                db.rollback()
+                raise SessionConflict('Search intent no longer matches session')
             db.execute('INSERT INTO agent_search_evidence '
                        '(session_id,intent_hash,evidence_json,created_at,expires_at) '
                        'VALUES(?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET '

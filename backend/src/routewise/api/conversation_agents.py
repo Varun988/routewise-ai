@@ -1,4 +1,5 @@
 from routewise.core.config import get_settings
+from routewise.c5_groq_budget import groq_turn_budget
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError
 from routewise.conversation_agents import Sessions, interpret, explain
@@ -16,8 +17,13 @@ class Chat(BaseModel):
     session_id: str|None=None
     execute_search: bool=False
 
+# ROUTEWISE_AGENT_C5_1: request-local scope; contextvars propagate into asyncio.to_thread.
 @router.post('/chat')
 async def chat(payload: Chat, request: Request):
+    with groq_turn_budget(get_settings().routewise_groq_calls_per_turn):
+        return await _chat_with_budget(payload,request)
+
+async def _chat_with_budget(payload: Chat, request: Request):
     if payload.session_id and not sessions.exists(payload.session_id):
         raise HTTPException(404, 'Unknown session')
 
@@ -58,11 +64,26 @@ async def chat(payload: Chat, request: Request):
                                     if stop.city.casefold() == city_key), name)
         return fields
 
+    # ROUTEWISE_AGENT_C3: optional result-only narration.
+    evidence_narrator=None
+    if settings.routewise_langgraph_enabled and settings.routewise_groq_enabled:
+        from routewise.groq_intent import GroqEvidenceNarrator
+        evidence_narrator=GroqEvidenceNarrator()
+
+    # ROUTEWISE_AGENT_C5_1: a request-local allowance shared by all Groq stages.
+    from routewise.c5_groq_budget import groq_turn_budget
+
     # ROUTEWISE_EVIDENCE_B2: only SQLite-backed sessions persist evidence.
     from routewise.conversation_agents import evidence_question, deterministic_classification
     from routewise.conversation_agents import MessageClassification
     import asyncio
-    previous=sessions.read(payload.session_id)
+    # ROUTEWISE_AGENT_C5_2: optimistic revision for overlapping requests.
+    if payload.session_id and hasattr(sessions,'read_with_revision'):
+        previous,session_revision=sessions.read_with_revision(payload.session_id)
+        if session_revision is None:raise HTTPException(404,'Unknown or expired session')
+    else:
+        previous=sessions.read(payload.session_id)
+        session_revision=None
     classification=deterministic_classification(payload.message,previous)
     # ROUTEWISE_AGENT_C1: fail closed to deterministic classification on LLM errors.
     if not evidence_question(payload.message) and settings.routewise_langgraph_enabled and settings.routewise_groq_enabled:
@@ -82,11 +103,21 @@ async def chat(payload: Chat, request: Request):
                               execute_search=payload.execute_search,
                               search=guarded_v2 if payload.execute_search else None,
                               intent_resolver=resolver,
-                              location_validator=validate_locations, evidence=stored_evidence, classification=classification)
+                              location_validator=validate_locations, evidence=stored_evidence, classification=classification,
+                              evidence_narrator=evidence_narrator)
     except (ValueError,TypeError,ValidationError) as exc:
         raise HTTPException(422,str(exc)) from exc
 
-    key=sessions.save(payload.session_id,state['intent'])
+    try:
+        if payload.session_id and session_revision is not None:
+            key=sessions.save(payload.session_id,state['intent'],expected_revision=session_revision)
+        else:
+            key=sessions.save(payload.session_id,state['intent'])
+    except Exception as exc:
+        from routewise.session_store import SessionConflict
+        if isinstance(exc,SessionConflict):
+            raise HTTPException(409,'Session changed during request; retry with current session') from None
+        raise
     # ROUTEWISE_AGENT_CONFIG_RELIABILITY: search success must not depend on optional evidence writes.
     evidence_persisted=False
     if state['status']=='RESULTS' and hasattr(sessions,'save_evidence'):

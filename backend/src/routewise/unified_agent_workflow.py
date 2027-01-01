@@ -5,6 +5,7 @@ from langgraph.graph import StateGraph, START, END
 from pydantic import ValidationError
 from routewise.conversation_agents import interpret, explain, evidence_question, explain_evidence_question, evidence_message_for_classification
 from routewise.agent_intent_schema import validate_intent
+from routewise.c3_grounding import grounded_result_explanation
 
 class AgentState(TypedDict, total=False):
     message: str
@@ -24,7 +25,7 @@ class AgentState(TypedDict, total=False):
 
 
 def build_unified_graph(*, search: Callable[[dict], Awaitable[dict]] | None = None,
-                        intent_resolver=None, location_validator=None):
+                        intent_resolver=None, location_validator=None, evidence_narrator=None):
     async def intent_node(s: AgentState):
         source='DETERMINISTIC'
         try:
@@ -90,8 +91,14 @@ def build_unified_graph(*, search: Callable[[dict], Awaitable[dict]] | None = No
             return {'status':'SEARCH_FAILED','searched':True,
                     'http_status':502,'error':'V2 search invocation failed'}
 
-    def recommend(s: AgentState):
-        # Only authoritative V2 evidence, never invented options.
+    async def recommend(s: AgentState):
+        # ROUTEWISE_AGENT_C3: fallback preserves existing explanation.
+        if evidence_narrator is not None:
+            try:
+                text=await asyncio.to_thread(grounded_result_explanation,s['message'],s['result'],evidence_narrator)
+                return {'explanation':text}
+            except Exception:
+                pass
         return {'explanation':explain(s['result'])}
 
     # ROUTEWISE_EVIDENCE_B2
@@ -136,8 +143,8 @@ def build_unified_graph(*, search: Callable[[dict], Awaitable[dict]] | None = No
     return g.compile()
 
 async def run_agent(message, previous=None, *, execute_search=False,
-                    search=None, intent_resolver=None, location_validator=None, evidence=None, classification=None):
+                    search=None, intent_resolver=None, location_validator=None, evidence=None, classification=None, evidence_narrator=None):
     graph=build_unified_graph(search=search,intent_resolver=intent_resolver,
-                              location_validator=location_validator)
+                              location_validator=location_validator,evidence_narrator=evidence_narrator)
     return await graph.ainvoke({'message':message,'previous_intent':previous or {},
                                 'execute_search':execute_search,'evidence':evidence,'classification':classification})

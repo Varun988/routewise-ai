@@ -1,87 +1,24 @@
 /// <reference types="vite/client" />
 import {useState} from 'react';
-import type {JourneyRoute, SearchResult} from '../types/api';
-const warningText = (code: string): string => ({
-  PROVIDER_UNAVAILABLE: 'A required provider is not configured or available for this search.',
-  PROVIDER_QUERY_FAILED: 'A provider query failed. This does not mean no services exist.',
-  PROVIDER_FAILURE: 'One or more provider requests failed.',
-  NO_FEASIBLE_ROUTES: 'No feasible itinerary could be constructed from the returned inventory.',
-  CITY_ACCESS_EGRESS_NOT_PRICED: 'Travel to the first terminal and from the final terminal is not priced.',
-  PROVIDER_QUERY_BUDGET_SKIPPED: 'Some provider queries were skipped to respect the execution budget.',
-  PROVIDER_EXECUTION_TRUNCATED: 'Provider execution was truncated by its configured limits.',
-  GRAPH_TRUNCATED: 'Graph exploration stopped at its configured limit.',
-  QUERY_PLAN_TRUNCATED: 'The query plan was truncated by its configured limits.'
-} as Record<string, string>)[code] ?? code;
-
-const money = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
-const when = (stamp: string) => {const d = new Date(stamp); return Number.isNaN(d.getTime()) ? stamp : d.toLocaleString('en-IN', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata'});};
-function RouteCard({route, index}: {route: JourneyRoute; index: number}) {
-  return <article className="route-card">
-    <div className="route-top"><div><span className="eyebrow">Option {index + 1}</span><h3>{money(route.total_fare_paise)}</h3></div>
-      <div className="route-meta"><strong>{Math.floor(route.duration_minutes / 60)}h {route.duration_minutes % 60}m</strong>
-        <span>{route.transfers} connection(s)</span></div></div>
-    <div className="badges"><span className="badge">{route.schedule_feasible ? 'Schedule feasible' : 'Schedule unverified'}</span>
-      <span className="badge caution">Unverified itinerary</span></div>
-    <ol className="legs">{route.legs.map((leg,i) => <li key={`${leg.service_id}-${i}`}>
-      <div className="leg-heading"><strong>{leg.mode}</strong><span>{money(leg.fare_paise)}</span></div>
-      <p>{leg.origin_stop} → {leg.destination_stop}</p>
-      <p className="muted">{when(leg.departure)} → {when(leg.arrival)}</p>
-      <p className="muted">{leg.provider} · {leg.service_id} · {leg.availability} · {leg.data_mode}</p>
-      {route.local_transfers[i] && <p className="transfer">Local transfer to next leg: {route.local_transfers[i]?.duration_minutes} min, {money(route.local_transfers[i]!.fare_paise)} (estimate; verify independently)</p>}
-    </li>)}</ol>
-  </article>;
-}
-function ResultsBody({result}: {result: SearchResult | null}) {
-  if (!result) return <section className="panel empty"><h2>Journey results</h2><p className="muted">Search or ask the assistant to see available journey previews.</p></section>;
-  const coverage = result.search_coverage;
-  return <section className="results" aria-live="polite"><div className="section-heading"><div><h2>Journey results</h2>
-    <p>{result.routes.length} standard route(s) · {result.conditional_routes.length} conditional candidate(s)</p></div>
-    <span className="badge caution">Not bookable</span></div>
-    <div className="notice"><strong>{result.data_mode === 'SYNTHETIC' ? 'Synthetic demonstration.' : 'Unverified travel previews.'}</strong> {result.data_mode === 'SYNTHETIC' ? 'These fares and schedules are invented for testing, not live travel options. ' : ''}Prices, seats, schedules, and transfers are not booking guarantees. First/last-mile costs are excluded. The cheapest journey across all providers is not guaranteed.</div>
-    {!result.complete && <p className="notice">Search coverage is incomplete. Some routes or providers may be missing.</p>}
-    {result.warnings.length > 0 && <div className="notice"><strong>Search warnings</strong><ul>{result.warnings.map((w,i) => <li key={i}>{warningText(w)}</li>)}</ul></div>}
-    {coverage && <div className="coverage"><span>Planned queries: {coverage.planned_queries}</span><span>Attempted: {coverage.attempted_queries}</span>
-      <span>Failed: {coverage.failed_queries}</span><span>Cached: {coverage.cached_provider_queries}</span></div>}
-    {result.routes.length === 0 && <div className="panel empty">No standard routes returned for this request. This does not mean no journeys exist.</div>}
-    {result.routes.map((route,i) => <RouteCard route={route} index={i} key={i} />)}
-    {result.conditional_routes.length > 0 && <section className="panel"><h3>Conditional self-managed connections</h3>
-      <p>These are not verified through-itineraries. Confirm local transfers, boarding points, timing, and additional costs yourself.</p>
-      <ol>{result.conditional_routes.map((_,i) => <li key={i}>Conditional connection candidate {i + 1}: requires independent verification.</li>)}</ol>
-    </section>}
-  </section>;
-}
-
-
-export default function JourneyResults({result}: {result: SearchResult | null}) {
-  const [demo,setDemo]=useState<SearchResult|null>(null);
-  const [loading,setLoading]=useState(false);
-  const [error,setError]=useState('');
-  async function loadDemo() {
-    setLoading(true); setError('');
-    try {
-      const response=await fetch('/api/v1/demo/search-v2',{
-        method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({origin:'Delhi',destination:'Bengaluru',
-          departure_date:'2027-01-20',priority:'CHEAPEST',
-          allowed_modes:['TRAIN','BUS','FLIGHT'],max_transfers:2})
-      });
-      if (!response.ok) throw new Error(response.status===404
-        ? 'Synthetic demo is disabled. Start FastAPI with ROUTEWISE_DEV_SYNTHETIC_DEMO=1.'
-        : `Demo request failed: HTTP ${response.status}`);
-      const data=await response.json() as SearchResult;
-      if (data.data_mode!=='SYNTHETIC') throw new Error('Demo response was not labeled synthetic.');
-      setDemo(data);
-    } catch (cause) {setError(cause instanceof Error ? cause.message : 'Demo request failed.');}
-    finally {setLoading(false);}
-  }
-  return <>
-    {import.meta.env.DEV && <div className="panel">
-      <button className="secondary" type="button" disabled={loading} onClick={loadDemo}>
-        {loading ? 'Loading synthetic demo...' : 'Show synthetic three-mode demo'}
-      </button>
-      {demo && <button className="secondary" type="button" onClick={()=>setDemo(null)}>Return to search results</button>}
-      {error && <p role="alert" className="error">{error}</p>}
-    </div>}
-    <ResultsBody result={demo ?? result}/>
-  </>;
-}
+import type {JourneyLeg, JourneyRoute, SearchResult, ConditionalRoute, CityConnectionCandidate} from '../types/api';
+const money=(v:number)=>`₹${(v/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+const duration=(m:number)=>`${Math.floor(m/60)}h ${m%60}m`;
+const when=(s:string)=>{const d=new Date(s);return Number.isNaN(d.getTime())?s:d.toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});};
+const warnings:Record<string,string>={PROVIDER_UNAVAILABLE:'A required provider was unavailable.',PROVIDER_QUERY_FAILED:'A provider query failed. This does not mean no service exists.',PROVIDER_FAILURE:'One or more provider requests failed.',NO_FEASIBLE_ROUTES:'No standard schedule-feasible route could be built from returned inventory.',CITY_ACCESS_EGRESS_NOT_PRICED:'Travel to the first terminal and from the final terminal is not priced.',PROVIDER_QUERY_BUDGET_SKIPPED:'Some provider calls were skipped to respect the query budget.',PROVIDER_EXECUTION_TRUNCATED:'Provider execution reached its configured limit.',GRAPH_TRUNCATED:'Graph exploration reached its limit.',QUERY_PLAN_TRUNCATED:'Query planning reached its limit.',RAIL_INDICATIVE_FARE_PRESENT:'Some railway fares are indicative rather than confirmed quotes.',RAIL_FARE_FRESHNESS_UNVERIFIED:'Rail fare freshness could not be verified.',CURATED_BUS_COVERAGE_UNAVAILABLE:'Curated bus coverage was unavailable for some paths.',UNVERIFIED_CITY_CONNECTION_CANDIDATES:'Additional city-level combinations require independent transfer verification.'};
+function LegList({legs}:{legs:JourneyLeg[]}){return <ol className="legs">{legs.map((leg,i)=><li key={`${leg.provider}-${leg.service_id}-${i}`}><div className="leg-heading"><strong>{leg.mode} · {leg.service_id}</strong><strong>{money(leg.fare_paise)}</strong></div><p>{leg.origin_stop} → {leg.destination_stop}</p><p className="muted">{when(leg.departure)} → {when(leg.arrival)}</p><p className="muted">{leg.provider} · Availability: {leg.availability} · {leg.data_mode}</p><p className="muted small">Observed: {when(leg.observed_at)}</p></li>)}</ol>}
+function Standard({route,index}:{route:JourneyRoute;index:number}){return <article className="route-card"><div className="route-top"><div><span className="eyebrow">Standard option {index+1}</span><h3>{money(route.total_fare_paise)}</h3></div><div className="route-meta"><strong>{duration(route.duration_minutes)}</strong><span>{route.transfers} connection(s)</span></div></div><div className="badges"><span className="badge">{route.schedule_feasible?'Schedule evaluated':'Schedule unverified'}</span><span className="badge caution">Not a verified or bookable itinerary</span></div><LegList legs={route.legs}/>{route.local_transfers.some(t=>t!==null)&&<div className="notice"><strong>Configured local transfers</strong>{route.local_transfers.map((t,i)=>t&&<p key={i}>{t.origin_stop} → {t.destination_stop}: {duration(t.duration_minutes)}, {money(t.fare_paise)} (estimate; verify independently)</p>)}</div>}</article>}
+function Conditional({route,index}:{route:ConditionalRoute;index:number}){return <article className="route-card"><div className="route-top"><div><span className="eyebrow">Self-managed option {index+1}</span><h3>{money(route.known_leg_fare_paise)} <small className="muted">+ unknown local cost</small></h3></div><div className="route-meta"><strong>{duration(route.duration_minutes)}</strong><span>2 legs · 1 terminal change</span></div></div><div className="badges"><span className="badge caution">Conditional only</span><span className="badge caution">Connection not verified</span></div><LegList legs={route.legs}/><div className="notice"><strong>Self-managed terminal change required</strong><p>{route.legs[0]?.destination_stop} → {route.legs[1]?.origin_stop}</p><p>Local travel time and fare are unknown. The displayed fare includes service legs only. The displayed duration is elapsed time, not a verified feasible connection.</p>{route.connections.map((c,i)=><p key={i}>Scheduled gap: {typeof c.connection_gap_minutes==='number'?duration(c.connection_gap_minutes):'Unknown'} · Known minimum buffer: {typeof c.minimum_known_buffer_minutes==='number'?duration(c.minimum_known_buffer_minutes):'Unknown'}{c.reasons?.length?` · ${c.reasons.join(', ')}`:''}</p>)}</div></article>}
+function CityCandidate({item,index}:{item:CityConnectionCandidate;index:number}){return <article className="route-card"><div className="route-top"><div><span className="eyebrow">City-level comparison {index+1}</span><h3>{money(item.intercity_fare_paise)} <small className="muted">tickets only</small></h3></div><div className="route-meta"><strong>{duration(item.elapsed_minutes)}</strong><span>Unverified connections</span></div></div><LegList legs={item.legs}/><div className="notice"><strong>Local transport not modeled</strong>{item.local_connections.map((c,i)=><p key={i}>{c.city}: {c.arrival_stop} → {c.departure_stop}. Travel time, fare and feasibility must be verified independently.</p>)}</div></article>}
+function ResultsBody({result}:{result:SearchResult|null}){if(!result)return <section className="panel empty"><h2>Journey results</h2><p className="muted">Plan a journey or ask the assistant to see available previews.</p></section>;
+const conditional=result.conditional_routes||[];const city=result.city_connection_candidates||[];const coverage=result.search_coverage;const provider=result.provider_coverage;
+return <section className="results" aria-live="polite"><div className="section-heading"><div><h2>Journey comparisons</h2><p>{result.routes.length} standard · {conditional.length} conditional · {city.length} city-level</p></div><span className="badge caution">Not bookable</span></div>
+<div className="notice"><strong>{result.data_mode==='SYNTHETIC'?'Synthetic demonstration':'Unverified provider previews'}.</strong> {result.data_mode==='SYNTHETIC'?'Fares and schedules are invented for testing. ':''}Results cover returned inventory only. No cheapest-fare, seat, transfer or booking guarantee. First/last-mile costs are excluded.</div>
+{!result.complete&&<div className="notice">Search coverage is incomplete. Missing results do not mean no services exist.</div>}
+{result.warnings.length>0&&<div className="notice"><strong>Search warnings</strong><ul>{result.warnings.map((w,i)=><li key={i}>{warnings[w]||w}</li>)}</ul></div>}
+{coverage&&<div className="coverage"><span>Planned: {coverage.planned_queries}</span><span>Attempted: {coverage.attempted_queries}</span><span>Skipped: {coverage.skipped_queries}</span><span>Failed: {coverage.failed_queries}</span><span>Inventory: {coverage.inventory_previews}</span><span>Cached: {coverage.cached_provider_queries}</span></div>}
+{provider&&<div className="panel"><h3>Provider coverage</h3><p>Planned modes: {provider.planned_modes?.join(', ')||'None'} · Successful modes: {provider.successful_modes?.join(', ')||'None'}</p>{(provider.planned_without_inventory?.length||0)>0&&<p className="muted">No inventory returned for: {provider.planned_without_inventory?.join(', ')}</p>}</div>}
+<h3>Schedule-evaluated routes</h3>{result.routes.length?result.routes.map((r,i)=><Standard key={i} route={r} index={i}/>):<p className="panel empty">No standard routes returned. This does not mean no journeys exist.</p>}
+{conditional.length>0&&<section><h3>Conditional self-managed connections</h3><p className="muted">These passed a screening allowance, not a measured local-transfer feasibility check.</p>{conditional.map((r,i)=><Conditional key={i} route={r} index={i}/>)}</section>}
+{city.length>0&&<section><h3>Unverified city-level combinations</h3><p className="muted">Ticket-only comparisons; local transport is not priced or validated.</p>{city.map((r,i)=><CityCandidate key={i} item={r} index={i}/>)}</section>}
+</section>}
+export default function JourneyResults({result}:{result:SearchResult|null}){const [demo,setDemo]=useState<SearchResult|null>(null);const [loading,setLoading]=useState(false);const [error,setError]=useState('');async function loadDemo(){setLoading(true);setError('');try{const response=await fetch('/api/v1/demo/search-v2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:'Delhi',destination:'Bengaluru',departure_date:'2027-01-20',priority:'CHEAPEST',allowed_modes:['TRAIN','BUS','FLIGHT'],max_transfers:2})});if(!response.ok)throw new Error(response.status===404?'Synthetic demo is disabled. Set ROUTEWISE_DEV_SYNTHETIC_DEMO=1.':`Demo failed: HTTP ${response.status}`);const data=await response.json() as SearchResult;if(data.data_mode!=='SYNTHETIC')throw new Error('Demo was not labeled synthetic.');setDemo(data);}catch(e){setError(e instanceof Error?e.message:'Demo failed.');}finally{setLoading(false);}}return <>{import.meta.env.DEV&&<div className="panel"><button type="button" className="secondary" disabled={loading} onClick={loadDemo}>{loading?'Loading demo…':'Show synthetic three-mode demo'}</button>{demo&&<button type="button" className="secondary" onClick={()=>setDemo(null)}>Return to search results</button>}{error&&<p role="alert" className="error">{error}</p>}</div>}<ResultsBody result={demo??result}/></>}

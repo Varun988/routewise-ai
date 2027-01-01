@@ -322,3 +322,31 @@ def test_c1_graph_classified_question_no_search():
              subject='TRAIN',reference_id='12958',confidence='HIGH')))
     assert state['status']=='EVIDENCE_ANSWER' and not state['searched']
     assert 'waitlisted' in state['explanation'] and calls==[]
+
+
+# ROUTEWISE_AGENT_C2
+def test_c2_expanded_questions_use_only_stored_evidence():
+    from routewise.conversation_agents import evidence_question, explain_evidence_question
+    evidence={'routes':[{'total_fare_paise':100000,'duration_minutes':240,
+                         'legs':[{'mode':'TRAIN'},{'mode':'BUS'}]},
+                        {'total_fare_paise':140000,'duration_minutes':180,
+                         'legs':[{'mode':'FLIGHT'}]}],
+              'search_coverage':{'planned_queries':5,'attempted_queries':3,
+                                 'skipped_queries':2,'failed_queries':1},
+              'warnings':['QUERY_PLAN_TRUNCATED']}
+    checks={
+        'which was the fastest route?':'route 2',
+        'how much more expensive was the second route?':'INR 400.00 more',
+        'which transport modes were used in the first route?':'TRAIN -> BUS',
+        'what information was missing?':'2 skipped provider queries',
+    }
+    for message,expected in checks.items():
+        assert evidence_question(message) is not None
+        assert expected in explain_evidence_question(message,evidence)
+
+def test_c2_missing_evidence_never_invents_comparison():
+    from routewise.conversation_agents import explain_evidence_question
+    assert 'does not contain two priced' in explain_evidence_question(
+        'how much more expensive was the second route?',{'routes':[]})
+    assert 'unavailable or expired' in explain_evidence_question(
+        'which was the fastest route?',None)

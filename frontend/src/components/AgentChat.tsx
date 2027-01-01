@@ -1,7 +1,7 @@
 import {useState, type FormEvent} from 'react';
-import {chatWithAgent} from '../services/api';
+import {chatWithAgent, ApiError} from '../services/api';
 import type {SearchResult} from '../types/api';
-interface Props {onResults: (result: SearchResult) => void;}
+interface Props {onResults: (result: SearchResult | null) => void;}
 interface Message {role: 'user' | 'assistant'; text: string;}
 const storageKey = 'routewise-agent-session-id';
 function storedSession(): string | null {try {return sessionStorage.getItem(storageKey);} catch {return null;}}
@@ -19,18 +19,32 @@ export default function AgentChat({onResults}: Props) {
       const response = await chatWithAgent(message, session, true);
       setSession(response.session_id);
       try {sessionStorage.setItem(storageKey, response.session_id);} catch { /* browser storage optional */ }
+      // ROUTEWISE_FRONTEND_F1: only a new result replaces the displayed itinerary.
       if (response.result) onResults(response.result);
+      else if (response.status === 'SEARCH_FAILED') onResults(null);
       const reply = response.status === 'NEEDS_INPUT'
         ? response.explanation || `Please provide: ${(response.missing || []).join(', ')}`
         : response.status === 'SEARCH_FAILED'
           ? `Search unavailable: ${response.detail || 'V2 could not complete this request.'}`
           : response.explanation || (response.status === 'READY' ? 'Your travel preferences are ready.' : 'Search completed.');
       setMessages(old => [...old, {role: 'assistant', text: reply}]);
-    } catch (cause) {setError(cause instanceof Error ? cause.message : 'Chat request failed.');}
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404 && session) {
+        setSession(null);
+        try {sessionStorage.removeItem(storageKey);} catch { /* optional */ }
+        setError('Your conversation expired or is unavailable. Send your request again to start a new session.');
+      } else if (cause instanceof ApiError && cause.status === 409) {
+        setError('This conversation changed during your request. Please retry your message.');
+      } else {
+        setError(cause instanceof Error ? cause.message : 'Chat request failed.');
+      }
+      // Preserve the message for a retry after HTTP 404/409 or a network failure.
+      setText(message);
+    }
     finally {setBusy(false);}
   }
   function newConversation() {
-    setSession(null); setMessages([]); setText(''); setError('');
+    setSession(null); setMessages([]); setText(''); setError(''); onResults(null);
     try {sessionStorage.removeItem(storageKey);} catch { /* optional */ }
   }
   return <section className="panel chat-panel" aria-label="AI travel assistant">

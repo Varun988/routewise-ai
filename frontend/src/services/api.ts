@@ -1,5 +1,9 @@
 import type {AgentResponse, SearchRequest, SearchResult} from '../types/api';
 
+// ROUTEWISE_FRONTEND_F1: preserve status for expired-session and conflict recovery.
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {super(message); this.name = 'ApiError';}
+}
 async function postJson<T>(path: string, payload: unknown): Promise<T> {
   const response = await fetch(path, {
     method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -15,7 +19,7 @@ async function postJson<T>(path: string, payload: unknown): Promise<T> {
         item && typeof item === 'object' && 'msg' in item ? String(item.msg) : 'Invalid input'
       ).join('; ');
     }
-    throw new Error(detail);
+    throw new ApiError(detail, response.status);
   }
   return response.json() as Promise<T>;
 }
